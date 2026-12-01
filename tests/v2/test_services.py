@@ -208,7 +208,7 @@ def test_poison_message_is_dead_lettered_not_retried_forever(bundle):
     arun(main())
 
 
-def test_gdpr_erasure_removes_vault_tokens_but_keeps_analytics(bundle):
+def test_gdpr_erasure_removes_vault_tokens_and_analytics(bundle):
     async def main():
         s = make_system(bundle)
         conv = pick("billing_dispute", 1, fraud=False, injection=False)
@@ -220,9 +220,9 @@ def test_gdpr_erasure_removes_vault_tokens_but_keeps_analytics(bundle):
         red_client = s.client("redaction")
         assert (await red_client.post("/v1/reidentify", json={"token": tok, "purpose": "test"})).status_code == 200
         r = await red_client.post("/v1/erase", json={"pseudo_id": red.customer_pseudo_id})
-        assert r.status_code == 200 and r.json()["tokens_erased"] > 0
+        assert r.status_code in (200, 202) and r.json()["tokens_erased"] > 0
         assert (await red_client.post("/v1/reidentify", json={"token": tok, "purpose": "test"})).status_code == 404
-        assert (await s.client("gateway").get(f"/v1/interactions/{raw.interaction_id}")).status_code == 200
+        assert (await s.client("gateway").get(f"/v1/interactions/{raw.interaction_id}")).status_code == 404
     arun(main())
 
 

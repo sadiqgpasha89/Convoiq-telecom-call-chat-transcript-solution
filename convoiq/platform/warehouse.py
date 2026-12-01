@@ -20,6 +20,7 @@ class Warehouse(Protocol):
     def day_bucket(self, col: str) -> str: ...
     async def insert(self, table: str, rows: list[dict]) -> int: ...
     async def query(self, sql: str, params: dict[str, Any] | None = None) -> list[dict]: ...
+    async def execute(self, sql: str, params: dict[str, Any] | None = None) -> int: ...       # DML; returns affected rows
 
 
 def _coerce(v: Any) -> Any:
@@ -59,6 +60,12 @@ class SqliteWarehouse:
         with self._lock:
             cur = self._db.execute(sql, params or {})
             return [dict(r) for r in cur.fetchall()]
+
+    async def execute(self, sql: str, params: dict[str, Any] | None = None) -> int:
+        with self._lock:
+            cur = self._db.execute(sql, params or {})
+            self._db.commit()
+            return cur.rowcount
 
     # helpers for dialect-specific SQL
     @staticmethod
@@ -110,13 +117,26 @@ class BigQueryWarehouse:
             raise RuntimeError(f"BigQuery insert errors: {errors[:3]}")
         return len(rows)
 
-    async def query(self, sql: str, params: dict[str, Any] | None = None) -> list[dict]:
-        cfg = self._bq.QueryJobConfig(query_parameters=[
+    def _config(self, params: dict[str, Any] | None):
+        return self._bq.QueryJobConfig(query_parameters=[
             self._bq.ScalarQueryParameter(k, "FLOAT64" if isinstance(v, float) else "INT64" if isinstance(v, int) else "STRING", v)
             for k, v in (params or {}).items()])
+
+    async def query(self, sql: str, params: dict[str, Any] | None = None) -> list[dict]:
+        cfg = self._config(params)
         loop = asyncio.get_running_loop()
         job = await loop.run_in_executor(None, lambda: self.client.query(sql, job_config=cfg).result())
         return [dict(r.items()) for r in job]
+
+    async def execute(self, sql: str, params: dict[str, Any] | None = None) -> int:
+        # BigQuery refuses DML on rows still in the streaming buffer: the error propagates and the erasure is retried
+        cfg = self._config(params)
+
+        def run() -> int:
+            job = self.client.query(sql, job_config=cfg)
+            job.result()
+            return int(job.num_dml_affected_rows or 0)
+        return await asyncio.get_running_loop().run_in_executor(None, run)
 
     @staticmethod
     def p(name: str) -> str:

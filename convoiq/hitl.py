@@ -45,7 +45,7 @@ class HitlQueue:
 
     async def enqueue(self, a: Analysis, reasons: list[str]) -> str:
         rid = "rev-" + hashlib.sha256(a.interaction_id.encode()).hexdigest()[:14]
-        doc = {"review_id": rid, "interaction_id": a.interaction_id, "tenant_id": a.tenant_id, "created_at": datetime.now(timezone.utc).isoformat(),
+        doc = {"review_id": rid, "interaction_id": a.interaction_id, "tenant_id": a.tenant_id, "customer_pseudo_id": a.customer_pseudo_id, "created_at": datetime.now(timezone.utc).isoformat(),
                "reason": ",".join(reasons), "status": "PENDING", "reviewer": None, "verdict": None,
                "snapshot": {"summary": a.summary, "issue_type": a.issue_type, "root_cause": a.diagnosis.primary_tag if a.diagnosis else None,
                             "violations": [v.rule_id for v in (a.compliance.violations if a.compliance else [])],

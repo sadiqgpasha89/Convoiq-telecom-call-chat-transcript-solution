@@ -86,7 +86,7 @@ locals {
     for pair in setproduct(local.internal_services, ["pubsub", "scheduler", "gateway"]) :
     "${pair[0]}|${pair[1]}" => { svc = pair[0], who = pair[1] }
     if !(pair[1] == "pubsub" && !contains(local.subscriber_services, pair[0]))
-    && !(pair[1] == "scheduler" && !contains(["monitor", "action-broker"], pair[0]))
+    && !(pair[1] == "scheduler" && !contains(["monitor", "action-broker", "redaction"], pair[0]))
     && !(pair[1] == "gateway" && !contains(["redaction", "enrichment", "orchestrator", "analytics", "action-broker"], pair[0]))
   }
   invoker_member = {
