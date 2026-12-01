@@ -60,6 +60,8 @@ class ActionStatus(str, Enum):
     DEFERRED = "DEFERRED"                    # connector down -> async reconciliation
     BLOCKED_BY_POLICY = "BLOCKED_BY_POLICY"
     DUPLICATE = "DUPLICATE"
+    EXECUTING = "EXECUTING"                  # claimed by exactly one worker (leased)
+    NEEDS_REVIEW = "NEEDS_REVIEW"            # outcome in the external system unknown: a person must reconcile
 
 
 class AnalysisMode(str, Enum):

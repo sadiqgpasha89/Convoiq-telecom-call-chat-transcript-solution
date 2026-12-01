@@ -28,12 +28,14 @@ class ConnectorResult:
 
 class Connector(Protocol):
     name: str
+    idempotent: bool          # PROVEN to apply one Idempotency-Key at most once (an abandoned call may then be repeated blindly)
     def supports(self, t: ActionType) -> bool: ...
     async def execute(self, action: ActionRequest) -> ConnectorResult: ...
 
 
 class DryRunConnector:
     name = "dryrun"
+    idempotent = True
 
     def supports(self, t: ActionType) -> bool:
         return True
@@ -45,6 +47,7 @@ class DryRunConnector:
 class _RestBase:
     name = "rest"
     types: set[ActionType] = set()
+    idempotent = False                       # not shown against any real vendor system (docs/INTEGRATIONS.md)
 
     def __init__(self, base_url: str, token: str = "", settings: Settings | None = None, client: httpx.AsyncClient | None = None):
         s = settings or get_settings()
@@ -82,6 +85,7 @@ class SimulatedConnector(_RestBase):
     """Talks to the bundled telecom-sim service (also the contract the real connectors are tested against)."""
     name = "telecom-sim"
     types = set(ActionType)
+    idempotent = True                        # SimBackend de-duplicates on the key
 
     async def execute(self, action: ActionRequest) -> ConnectorResult:
         pid = action.customer_pseudo_id or "unknown"

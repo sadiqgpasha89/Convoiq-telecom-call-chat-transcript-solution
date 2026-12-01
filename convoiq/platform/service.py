@@ -134,14 +134,17 @@ def create_app(name: str, description: str = "", settings: Settings | None = Non
     return app
 
 
-def wrap_consumer(service: str, handler: Handler, bus: EventBus, store: Store, scope: str | None = None) -> Handler:
-    """Idempotent, observable, DLQ-aware consumer wrapper - identical for Pub/Sub push and the local bus."""
+def wrap_consumer(service: str, handler: Handler, bus: EventBus, store: Store, scope: str | None = None, dedupe: bool = True) -> Handler:
+    """Idempotent, observable, DLQ-aware consumer wrapper - identical for Pub/Sub push and the local bus.
+
+    ``dedupe=False`` is for handlers whose own state machine is idempotent: the event marker is written before handling, so a
+    process that dies half way would otherwise have its redelivery discarded."""
     idem = Idempotency(store, scope or service)
 
     async def _wrapped(ev: EventEnvelope) -> None:
         tenant = ev.payload.get("tenant_id")
         key = f"{service}:{tenant}:{ev.event_id}"           # one tenant cannot suppress another's event by reusing its id
-        if not await idem.first_time(key):
+        if dedupe and not await idem.first_time(key):
             _evt_total.inc(service=service, type=ev.type, outcome="duplicate")
             return
         clog.bind(event_id=ev.event_id, trace_id=ev.trace_id, tenant=tenant)
@@ -165,9 +168,9 @@ def wrap_consumer(service: str, handler: Handler, bus: EventBus, store: Store, s
     return _wrapped
 
 
-def add_push_consumer(app: FastAPI, path: str, handler: Handler) -> Handler:
+def add_push_consumer(app: FastAPI, path: str, handler: Handler, dedupe: bool = True) -> Handler:
     """Register a Pub/Sub push endpoint. Returns the wrapped handler (reused by the local bus)."""
-    wrapped = wrap_consumer(app.state.service, handler, app.state.bus, app.state.store)
+    wrapped = wrap_consumer(app.state.service, handler, app.state.bus, app.state.store, dedupe=dedupe)
 
     @app.post(path, status_code=204, include_in_schema=False)
     async def _push(request: Request, p: Principal = Depends(require("service"))):

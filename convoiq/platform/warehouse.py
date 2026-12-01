@@ -89,6 +89,15 @@ class SqliteWarehouse:
         return f"substr({col},1,10)"
 
 
+def _row_id(table: str, r: dict, i: int) -> str:
+    """BigQuery streaming de-duplication key.  Audit rows are one per action transition, so several actions of one
+    interaction must not share a key (they would silently replace each other)."""
+    if table == "actions_audit":
+        return f"{r.get('tenant_id')}:{r.get('action_id')}:{r.get('status')}:{r.get('attempts') or 0}"
+    key = r.get("interaction_id") or r.get("incident_id") or r.get("report_id") or r.get("review_id")
+    return f"{r.get('tenant_id')}:{key}-{i}"
+
+
 class BigQueryWarehouse:
     dialect = "bigquery"
 
@@ -110,7 +119,7 @@ class BigQueryWarehouse:
             return 0
         cols = schemas.column_names(table)
         payload = [{c: (r[c].isoformat() if isinstance(r.get(c), datetime) else r.get(c)) for c in cols if r.get(c) is not None} for r in rows]
-        ids = [f"{r.get('tenant_id')}:{r.get('interaction_id') or r.get('action_id') or r.get('incident_id') or r.get('report_id') or r.get('review_id')}-{i}" for i, r in enumerate(rows)]
+        ids = [_row_id(table, r, i) for i, r in enumerate(rows)]
         loop = asyncio.get_running_loop()
         errors = await loop.run_in_executor(None, lambda: self.client.insert_rows_json(self._t(table), payload, row_ids=ids))
         if errors:

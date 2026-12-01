@@ -141,7 +141,9 @@ def test_large_credit_waits_for_human_approval_then_executes_exactly_once(bundle
         assert r.status_code == 200 and r.json()["status"] == "EXECUTED", r.text
         assert await sim_count(s, "sim_credit") == before + 1
         again = await broker.post(f"/v1/approvals/{a['action_id']}", json=body)
-        assert again.status_code == 404, "a decided action cannot be approved twice"
+        assert again.status_code == 200 and again.json() == r.json(), "a repeated approval returns the one existing result"
+        opposite = await broker.post(f"/v1/approvals/{a['action_id']}", json={**body, "approved": False})
+        assert opposite.status_code == 409
         assert await sim_count(s, "sim_credit") == before + 1
     arun(main())
 
