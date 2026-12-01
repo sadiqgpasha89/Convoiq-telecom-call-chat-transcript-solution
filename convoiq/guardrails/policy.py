@@ -14,6 +14,8 @@ from convoiq.contracts import ActionRequest, ActionType, Severity
 SENSITIVE = {ActionType.BSS_CREDIT, ActionType.RETENTION_OFFER}
 AUTO_ALLOWED_QUARANTINE = {ActionType.CRM_NOTE, ActionType.ESCALATE_FRAUD, ActionType.ESCALATE_HUMAN}
 
+_RANK = {Severity.LOW: 0, Severity.MEDIUM: 1, Severity.HIGH: 2, Severity.CRITICAL: 3}
+
 
 @dataclass
 class PolicyContext:
@@ -25,6 +27,7 @@ class PolicyContext:
     kill_switch: bool = False                         # global freeze of automated actions
     dry_run: bool = False
     evidence_required: bool = True
+    review_reasons: list[str] = field(default_factory=list)   # model uncertainty / out-of-distribution input (convoiq.abstention)
 
 
 @dataclass
@@ -78,6 +81,16 @@ def evaluate(action: ActionRequest, ctx: PolicyContext, settings: Settings | Non
             return PolicyDecision(False, False, Severity.LOW, ["duplicate: open incident already exists for this cell site"])
     elif action.type == ActionType.ESCALATE_FRAUD:
         d.risk = Severity.HIGH
+    # conservative fallbacks: where the models are unsure, or automation is not yet validated on real calls, a person decides
+    if d.allowed and action.type in SENSITIVE | {ActionType.OSS_TICKET}:
+        if ctx.review_reasons:
+            d.requires_approval = True
+            d.risk = max(d.risk, Severity.MEDIUM, key=_RANK.__getitem__)
+            r.append("human review: " + "; ".join(ctx.review_reasons[:3]))
+        if action.type in SENSITIVE and s.is_prod and not s.benchmark_report_id:
+            d.requires_approval = True
+            d.risk = max(d.risk, Severity.MEDIUM, key=_RANK.__getitem__)
+            r.append("human review: automation is not yet validated on a real-call benchmark")
     if ctx.dry_run:
         r.append("dry-run: no external side effects")
     return d

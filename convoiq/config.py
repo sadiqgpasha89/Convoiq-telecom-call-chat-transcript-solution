@@ -86,6 +86,12 @@ class Settings(BaseModel):
 
     # --- connectors (action execution) -----------------------------------------------------------
     connector_mode: str = "simulated"        # simulated | dryrun | real
+    benchmark_report_id: str = ""            # id printed by scripts/benchmark_gate.py once a real-call benchmark met every agreed threshold
+    min_issue_confidence: float = 0.55        # below: automated actions go to a person (placeholder until calibrated on real calls)
+    min_issue_margin: float = 0.10
+    min_rootcause_confidence: float = 0.40
+    min_asr_confidence: float = 0.75
+    abstain_asr_confidence: float = 0.50      # below: no automatic action beyond a CRM note and a human escalation
     connector_timeout_s: float = 8.0          # one HTTP call to a vendor system
     certified_connectors: str = ""           # connectors that passed their sandbox certification gate (docs/INTEGRATIONS.md)
     idempotent_connectors: str = ""          # connectors a sandbox run PROVED apply one Idempotency-Key at most once

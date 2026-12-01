@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from convoiq.abstention import ABSTAIN, REVIEW, assess
 from convoiq.agents.dialogue import is_agent, verification_index
 from convoiq.config import Settings
 from convoiq.contracts import ActionRequest, ActionType, ChurnAssessment, ComplianceResult, Diagnosis, EnrichedInteraction, Severity, TrajectoryQA
@@ -49,8 +50,11 @@ def plan_actions(enr: EnrichedInteraction, diag: Diagnosis | None, comp: Complia
     iid, pid = enr.interaction_id, enr.customer_pseudo_id
     ident = identity_state(enr, comp)
     fraud = enr.fraud_score >= settings.fraud_quarantine_threshold or enr.issue.issue_type == "FRAUD_SOCIAL_ENG"
+    unsure = assess(enr, diag, settings)
     pctx = {"identity_verified": ident, "injection_detected": enr.injection_score >= settings.injection_block_threshold,
             "fraud_suspected": fraud}
+    if unsure.level == REVIEW:
+        pctx["review_reasons"] = unsure.reasons
     acts: list[ActionRequest] = []
 
     def add(type_: ActionType, params: dict[str, Any], rationale: str, evidence: list[str], risk: Severity = Severity.LOW,
@@ -71,6 +75,13 @@ def plan_actions(enr: EnrichedInteraction, diag: Diagnosis | None, comp: Complia
         else:
             add(ActionType.ESCALATE_HUMAN, {"reason": "possible prompt injection", "flags": enr.injection_flags[:4]},
                 "injection classifier fired", inj_turns or ["model:injection"], Severity.MEDIUM)
+        return _dedupe(acts)
+
+    if unsure.level == ABSTAIN:                      # outside what the models cover: a note and a person, nothing automatic
+        note["note"] = "ABSTAINED: " + "; ".join(unsure.reasons) + ". " + note["note"]
+        add(ActionType.CRM_NOTE, note, "abstention: input outside validated coverage", [])
+        add(ActionType.ESCALATE_HUMAN, {"reason": "model abstained", "details": unsure.reasons[:3]}, "abstention", ["model:abstention"],
+            Severity.MEDIUM)
         return _dedupe(acts)
 
     add(ActionType.CRM_NOTE, note, "case summary for CRM", [])

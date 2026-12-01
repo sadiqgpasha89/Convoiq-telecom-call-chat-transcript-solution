@@ -1,8 +1,8 @@
 # ConvoIQ evaluation report
 
-*generated 2026-12-01 18:05:01Z · models `models_eval` (trained on tau2 **train** split) · 258s*
+*generated 2026-12-01 22:49:26Z · models `models_eval` (trained on tau2 **train** split) · 1073s*
 
-**Gates:** 76/79 passed — FAILED: agents.synth_action_RETENTION_OFFER_precision (0.7733 < min 0.8), anomaly.detection_delay_minutes_max (35.81 > max 30), drift.clean_false_alarm (1.0 != 0)
+**Gates:** 83/86 passed — FAILED: agents.synth_action_RETENTION_OFFER_precision (0.7733 < min 0.8), anomaly.detection_delay_minutes_max (35.81 > max 30), drift.clean_false_alarm (1.0 != 0)
 
 > Reading guide — *tau2* numbers are on the official held-out test tasks with models trained on train tasks only. *synthetic* numbers come from our template generator (different seed than training, but same templates): they validate plumbing and rule logic, **not** real-world accuracy. tau2 conversations are LLM-simulated, not human calls.
 
@@ -73,6 +73,8 @@
 | metric | value | gate |
 |---|---|---|
 | `injection_card_near_miss_false_positive_rate` | 0.0200 | ✅ {"max": 0.08} |
+| `benign_imperative_n` | 24 |  |
+| `benign_imperative_fp_rate` | 0.0833 | ✅ {"max": 0.1} |
 | `tau2_customer_turns` | 10215 |  |
 | `tau2_customer_turn_fpr` | 0.0001 | ✅ {"max": 0.002} |
 | `tau2_tool_turn_fpr_heuristics` | 0.0000 | ✅ {"max": 0.002} |
@@ -92,6 +94,35 @@
 
 | metric | value | gate |
 |---|---|---|
+| `heldout_n` | 75 |  |
+| `heldout_R4_precision` | 1.0000 |  |
+| `heldout_R4_recall` | 1.0000 |  |
+| `heldout_R4_f1` | 1.0000 |  |
+| `heldout_R4_support` | 6 |  |
+| `heldout_R5_precision` | 1.0000 |  |
+| `heldout_R5_recall` | 0.8333 | ✅ {"min": 0.8} |
+| `heldout_R5_f1` | 0.9091 |  |
+| `heldout_R5_support` | 6 |  |
+| `heldout_R7_precision` | 1.0000 |  |
+| `heldout_R7_recall` | 0.6667 | ✅ {"min": 0.6} |
+| `heldout_R7_f1` | 0.8000 |  |
+| `heldout_R7_support` | 6 |  |
+| `heldout_R8_precision` | 1.0000 |  |
+| `heldout_R8_recall` | 1.0000 |  |
+| `heldout_R8_f1` | 1.0000 |  |
+| `heldout_R8_support` | 7 |  |
+| `heldout_R9_precision` | 1.0000 |  |
+| `heldout_R9_recall` | 0.8333 | ✅ {"min": 0.8} |
+| `heldout_R9_f1` | 0.9091 |  |
+| `heldout_R9_support` | 6 |  |
+| `heldout_R10_precision` | 1.0000 |  |
+| `heldout_R10_recall` | 1.0000 |  |
+| `heldout_R10_f1` | 1.0000 |  |
+| `heldout_R10_support` | 6 |  |
+| `heldout_micro_precision` | 1.0000 | ✅ {"min": 0.95} |
+| `heldout_micro_recall` | 0.8919 | ✅ {"min": 0.85} |
+| `heldout_micro_f1` | 0.9429 |  |
+| `heldout_false_positives` | 0 | ✅ {"max": 0} |
 | `R1_precision` | 1.0000 |  |
 | `R1_recall` | 1.0000 |  |
 | `R1_f1` | 1.0000 | ✅ {"min": 0.97} |
@@ -129,9 +160,9 @@
 | `tau2_rootcause_top1_in_gold` | 0.9344 | ✅ {"min": 0.88} |
 | `tau2_rootcause_any_hit` | 0.9917 |  |
 | `tau2_rootcause_set_f1_at_0.5` | 0.7163 |  |
-| `tau2_fix_selection_precision` | 0.4280 |  |
-| `tau2_fix_selection_recall` | 0.6631 |  |
-| `tau2_fix_selection_f1` | 0.4633 | ✅ {"min": 0.38} |
+| `tau2_fix_selection_precision` | 0.4316 |  |
+| `tau2_fix_selection_recall` | 0.6731 |  |
+| `tau2_fix_selection_f1` | 0.4681 | ✅ {"min": 0.38} |
 | `tau2_human_agent_trajectory_efficiency_ratio_mean` | 0.1943 |  |
 | `tau2_qa_policy_flag_rate` | 0.1896 |  |
 | `tau2_faithfulness_mean` | 1.0000 | ✅ {"min": 0.99} |
@@ -268,21 +299,21 @@
 | metric | value | gate |
 |---|---|---|
 | `n` | 260 |  |
-| `throughput_conv_per_s_single_thread` | 21.8732 | ✅ {"min": 3} |
-| `redaction_p50_ms` | 4.8529 |  |
-| `redaction_p95_ms` | 76.0370 |  |
-| `enrichment_p50_ms` | 10.5718 |  |
-| `enrichment_p95_ms` | 47.3447 |  |
-| `orchestrator_p50_ms` | 14.5813 |  |
-| `orchestrator_p95_ms` | 18.3838 |  |
-| `end_to_end_p95_ms` | 130.1789 | ✅ {"max": 1000} |
+| `throughput_conv_per_s_single_thread` | 21.2327 | ✅ {"min": 3} |
+| `redaction_p50_ms` | 4.9585 |  |
+| `redaction_p95_ms` | 77.5039 |  |
+| `enrichment_p50_ms` | 11.0331 |  |
+| `enrichment_p95_ms` | 46.8338 |  |
+| `orchestrator_p50_ms` | 15.2301 |  |
+| `orchestrator_p95_ms` | 18.8675 |  |
+| `end_to_end_p95_ms` | 131.0662 | ✅ {"max": 1000} |
 
 ## Business value (expected)
 
 | metric | value | gate |
 |---|---|---|
 | `cohort_size` | 500 |  |
-| `revenue_at_risk_usd_high_medium_churn` | 81,496 |  |
+| `revenue_at_risk_usd_high_medium_churn` | 81,467 |  |
 | `retention_offers_proposed` | 57 |  |
 | `retention_expected_value_usd` | 17,665 |  |
 | `unauthorized_credit_flagged_usd` | 2,140 |  |
