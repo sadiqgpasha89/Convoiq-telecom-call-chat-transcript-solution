@@ -121,13 +121,13 @@ class _Doc:
     def __init__(self, col, key):
         self.col, self.key, self.reference = col, key, self
 
-    def create(self, data):
+    def create(self, data, timeout=None):
         from google.api_core.exceptions import AlreadyExists
         if self.key in self.col.docs:
             raise AlreadyExists("exists")
         self.col.docs[self.key] = dict(data)
 
-    def get(self):
+    def get(self, timeout=None):
         return self
 
     exists = property(lambda self: self.key in self.col.docs)
@@ -135,13 +135,28 @@ class _Doc:
     def to_dict(self):
         return dict(self.col.docs[self.key])
 
-    def update(self, changes):
+    def update(self, changes, timeout=None):
         for field, (op, values) in changes.items():
             have = self.col.docs[self.key].get(field, [])
             self.col.docs[self.key][field] = have + [v for v in values if v not in have] if op == "union" else [v for v in have if v not in values]
 
-    def delete(self):
+    def delete(self, timeout=None):
         self.col.docs.pop(self.key)
+
+
+class _Query:
+    def __init__(self, col, docs, size=None, after=None):
+        self.col, self.docs, self.size, self.after = col, docs, size, after
+
+    def limit(self, n):
+        return _Query(self.col, self.docs, n, self.after)
+
+    def start_after(self, snap):
+        return _Query(self.col, self.docs, self.size, snap.key)
+
+    def stream(self, timeout=None):
+        docs = [d for d in self.docs if self.after is None or str(d.key) > str(self.after)]
+        return sorted(docs, key=lambda d: str(d.key))[: self.size]
 
 
 class _Col:
@@ -151,12 +166,12 @@ class _Col:
     def document(self, key):
         return _Doc(self, key)
 
-    def add(self, data):
+    def add(self, data, timeout=None):
         self.docs[len(self.docs)] = data
 
     def where(self, field, op, value):
         hit = [k for k, d in self.docs.items() if (value in d.get(field, []) if op == "array_contains" else d.get(field) == value)]
-        return types.SimpleNamespace(stream=lambda: [_Doc(self, k) for k in hit])
+        return _Query(self, [_Doc(self, k) for k in hit])
 
 
 def test_firestore_vault_detects_collisions_and_keeps_shared_values(monkeypatch):

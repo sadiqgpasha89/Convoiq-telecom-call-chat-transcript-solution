@@ -7,6 +7,7 @@ un-resolvable without touching the analytical history.
 """
 from __future__ import annotations
 
+import functools
 import sqlite3
 import threading
 import time
@@ -22,6 +23,32 @@ from convoiq.tokens import is_legacy_token
 
 log = get_logger("convoiq.vault")
 _collisions = REGISTRY.counter("convoiq_vault_token_collisions_total", "SECURITY: token already bound to a different identifier", ["type"])
+
+
+_latency = REGISTRY.histogram("convoiq_vault_op_seconds", "vault operation latency", ["op"])
+_errors = REGISTRY.counter("convoiq_vault_errors_total", "vault operation failures", ["op", "kind"])
+_KINDS = {"ResourceExhausted": "throttled", "TooManyRequests": "throttled", "Aborted": "contention", "DeadlineExceeded": "timeout",
+          "TimeoutError": "timeout", "ServiceUnavailable": "unavailable"}
+PAGE = 500                      # erasure reads this many documents at a time
+
+
+def _measured(op: str):
+    """Latency and failure-kind metrics for a vault method.  Collisions and legacy refusals are outcomes, not faults."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        def inner(*args, **kw):
+            t0 = time.perf_counter()
+            try:
+                return fn(*args, **kw)
+            except (TokenCollisionError, LegacyTokenError):
+                raise
+            except Exception as e:
+                _errors.inc(op=op, kind=_KINDS.get(type(e).__name__, "error"))
+                raise
+            finally:
+                _latency.observe(time.perf_counter() - t0, op=op)
+        return inner
+    return wrap
 
 
 class TokenCollisionError(Exception):
@@ -66,6 +93,7 @@ class SqliteVault:
             self._db.execute("INSERT OR IGNORE INTO vault_subjects SELECT token, subject, tenant FROM vault WHERE subject IS NOT NULL")
             self._db.commit()
 
+    @_measured("put")
     def put(self, token: str, typ: str, value: str, subject: str | None = None, tenant: str = DEFAULT_TENANT) -> None:
         enc = self._f.encrypt(value.encode())
         with self._lock:
@@ -82,6 +110,7 @@ class SqliteVault:
                 self._db.execute("INSERT OR IGNORE INTO vault_subjects VALUES(?,?,?)", (token, subject, tenant))
             self._db.commit()
 
+    @_measured("get")
     def get(self, token: str, actor: str, purpose: str, tenant: str = DEFAULT_TENANT) -> str | None:
         legacy = is_legacy_token(token)
         with self._lock:
@@ -92,6 +121,7 @@ class SqliteVault:
             raise LegacyTokenError("version-1 token cannot be resolved safely")
         return self._f.decrypt(row[0]).decode() if row else None
 
+    @_measured("erase")
     def erase_subject(self, subject: str, tenant: str = DEFAULT_TENANT) -> int:
         """Unlink the subject from its values and delete every value no other subject holds.  Returns the number deleted."""
         with self._lock:
@@ -107,6 +137,7 @@ class SqliteVault:
             self._db.commit()
             return n
 
+    @_measured("count")
     def count_subject(self, subject: str, tenant: str = DEFAULT_TENANT) -> int:
         """Values still linked to the subject (0 after a successful erasure)."""
         with self._lock:
@@ -123,67 +154,83 @@ class FirestoreVault:
     Note: written against the public google-cloud-firestore API; not exercised against a live project in this repo's CI.
     """
 
-    def __init__(self, project: str, key: str | bytes, prefix: str = "convoiq"):
+    timeout = 5.0                       # deadline of each Firestore call, seconds
+
+    def __init__(self, project: str, key: str | bytes, prefix: str = "convoiq", timeout: float = 5.0):
         from google.cloud import firestore  # lazy
+        self.timeout = timeout
         self._fs = firestore
         self._db = firestore.Client(project=project)
         self._f = Fernet(key)
         self._v, self._a = f"{prefix}_vault", f"{prefix}_vault_audit"
 
+    @_measured("put")
     def put(self, token: str, typ: str, value: str, subject: str | None = None, tenant: str = DEFAULT_TENANT) -> None:
         from google.api_core.exceptions import AlreadyExists
         ref = self._db.collection(self._v).document(token)
         try:                                   # create() is atomic: of two concurrent writers exactly one wins, the other compares
             ref.create({"typ": typ, "value": self._f.encrypt(value.encode()), "subjects": [subject] if subject else [],
-                        "ts": time.time(), "tenant": tenant})
+                        "ts": time.time(), "tenant": tenant}, timeout=self.timeout)
             return
         except AlreadyExists:
-            doc = ref.get().to_dict()
+            doc = ref.get(timeout=self.timeout).to_dict()
         if not _same_identifier(typ, value, tenant, doc["typ"], self._f.decrypt(doc["value"]).decode(), doc.get("tenant", DEFAULT_TENANT)):
             self._db.collection(self._a).add({"ts": time.time(), "actor": "system", "purpose": "token-collision", "token": token,
-                                              "found": True, "tenant": tenant})
+                                              "found": True, "tenant": tenant}, timeout=self.timeout)
             _report_collision(typ, token, tenant)
             raise TokenCollisionError(f"token collision for type {typ}")
         if subject:
-            ref.update({"subjects": self._fs.ArrayUnion([subject])})
+            ref.update({"subjects": self._fs.ArrayUnion([subject])}, timeout=self.timeout)
 
+    @_measured("get")
     def get(self, token: str, actor: str, purpose: str, tenant: str = DEFAULT_TENANT) -> str | None:
         legacy = is_legacy_token(token)
-        snap = self._db.collection(self._v).document(token).get()
+        snap = self._db.collection(self._v).document(token).get(timeout=self.timeout)
         doc = snap.to_dict() if snap.exists else None
         found = doc is not None and doc.get("tenant", DEFAULT_TENANT) == tenant      # entries without a tenant predate tenancy
         self._db.collection(self._a).add({"ts": time.time(), "actor": actor, "purpose": purpose, "token": token,
-                                          "found": found and not legacy, "tenant": tenant})
+                                          "found": found and not legacy, "tenant": tenant}, timeout=self.timeout)
         if found and legacy:
             raise LegacyTokenError("version-1 token cannot be resolved safely")
         return self._f.decrypt(doc["value"]).decode() if found else None
 
+    def _pages(self, field: str, op: str, value: str):
+        """Matches of one query, ``PAGE`` at a time (cursor pagination: memory stays bounded however many there are)."""
+        query = self._db.collection(self._v).where(field, op, value).limit(PAGE)
+        last = None
+        while True:
+            page = list((query.start_after(last) if last is not None else query).stream(timeout=self.timeout))
+            yield from page
+            if len(page) < PAGE:
+                return
+            last = page[-1]
+
+    @_measured("erase")
     def erase_subject(self, subject: str, tenant: str = DEFAULT_TENANT) -> int:
-        col = self._db.collection(self._v)
         n = 0
-        for d in col.where("subjects", "array_contains", subject).stream():
+        for d in self._pages("subjects", "array_contains", subject):
             doc = d.to_dict() or {}
             if doc.get("tenant", DEFAULT_TENANT) != tenant:
                 continue
             if set(doc.get("subjects", [])) <= {subject}:
-                d.reference.delete()
+                d.reference.delete(timeout=self.timeout)
                 n += 1
             else:
-                d.reference.update({"subjects": self._fs.ArrayRemove([subject])})
-        for d in col.where("subject", "==", subject).stream():               # entries written before the subject list existed
+                d.reference.update({"subjects": self._fs.ArrayRemove([subject])}, timeout=self.timeout)
+        for d in self._pages("subject", "==", subject):               # entries written before the subject list existed
             if (d.to_dict() or {}).get("tenant", DEFAULT_TENANT) == tenant:
-                d.reference.delete()
+                d.reference.delete(timeout=self.timeout)
                 n += 1
         return n
 
+    @_measured("count")
     def count_subject(self, subject: str, tenant: str = DEFAULT_TENANT) -> int:
-        col = self._db.collection(self._v)
-        docs = [*col.where("subjects", "array_contains", subject).stream(), *col.where("subject", "==", subject).stream()]
-        return sum((d.to_dict() or {}).get("tenant", DEFAULT_TENANT) == tenant for d in docs)
+        queries = (("subjects", "array_contains"), ("subject", "=="))
+        return sum((d.to_dict() or {}).get("tenant", DEFAULT_TENANT) == tenant for f, op in queries for d in self._pages(f, op, subject))
 
 
 def make_vault(settings) -> TokenVault:
     """sqlite for local/tests, Firestore on GCP.  The Fernet key must be supplied in non-local environments."""
     if settings.store_backend == "firestore":
-        return FirestoreVault(settings.gcp_project, settings.vault_key)
+        return FirestoreVault(settings.gcp_project, settings.vault_key, timeout=settings.vault_rpc_timeout_s)
     return SqliteVault(settings.vault_key or None, settings.sqlite_path.replace(".db", "-vault.db") if settings.sqlite_path != ":memory:" else ":memory:")

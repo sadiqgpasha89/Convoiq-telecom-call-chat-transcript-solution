@@ -18,7 +18,7 @@ from typing import Any
 
 from convoiq.contracts import RawInteraction, RedactedInteraction, RedactionAttestation, Speaker, Turn
 from convoiq.privacy.detectors import Cue, Detector, NameDetector, Span, default_detectors, detect_all
-from convoiq.privacy.tokenizer import TOKEN_RE, Tokenizer
+from convoiq.privacy.tokenizer import TOKEN_RE, Tokenizer, normalise
 from convoiq.privacy.vault import TokenVault
 from convoiq.tenancy import DEFAULT_TENANT
 
@@ -55,7 +55,7 @@ class Redactor:
         return default_detectors(known_names) + self.extra
 
     def redact_text(self, text: str, cue: Cue | None = None, known_names: list[str] | None = None,
-                    subject: str | None = None, tenant: str = DEFAULT_TENANT) -> TextResult:
+                    subject: str | None = None, tenant: str = DEFAULT_TENANT, written: set | None = None) -> TextResult:
         if not text:
             return TextResult(text, [])
         masked = _mask_existing_tokens(text)
@@ -67,7 +67,12 @@ class Redactor:
         for s in sorted(spans, key=lambda s: s.start, reverse=True):
             token = tok.token(s.type, text[s.start:s.end])
             if self.vault is not None:
-                self.vault.put(token, s.type, text[s.start:s.end], subject, tenant)
+                value = text[s.start:s.end]
+                key = (token, s.type, normalise(s.type, value), subject)
+                if written is None or key not in written:           # one write per identifier per interaction
+                    self.vault.put(token, s.type, value, subject, tenant)
+                    if written is not None:
+                        written.add(key)
             out = out[: s.start] + token + out[s.end:]
             tokens.append(token)
         return TextResult(out, spans, tokens[::-1])
@@ -83,16 +88,16 @@ class Redactor:
         return out
 
     # ---- structured payloads ----------------------------------------------------------------------
-    def _redact_obj(self, obj: Any, known: list[str], counts: dict[str, int], subject: str | None, tenant: str) -> Any:
+    def _redact_obj(self, obj: Any, known: list[str], counts: dict[str, int], subject: str | None, tenant: str, written: set) -> Any:
         if isinstance(obj, str):
-            r = self.redact_text(obj, known_names=known, subject=subject, tenant=tenant)
+            r = self.redact_text(obj, known_names=known, subject=subject, tenant=tenant, written=written)
             for s in r.spans:
                 counts[s.type] = counts.get(s.type, 0) + 1
             return r.text
         if isinstance(obj, dict):
-            return {k: self._redact_obj(v, known, counts, subject, tenant) for k, v in obj.items()}
+            return {k: self._redact_obj(v, known, counts, subject, tenant, written) for k, v in obj.items()}
         if isinstance(obj, list):
-            return [self._redact_obj(v, known, counts, subject, tenant) for v in obj]
+            return [self._redact_obj(v, known, counts, subject, tenant, written) for v in obj]
         return obj
 
     def redact_interaction(self, raw: RawInteraction) -> RedactedInteraction:
@@ -104,9 +109,10 @@ class Redactor:
         known: list[str] = []
         turns_out: list[Turn] = []
         prev_cue = Cue()
+        written: set = set()
         for t in raw.turns:
             cue = prev_cue
-            res = self.redact_text(t.text, cue=cue, known_names=known, subject=pseudo, tenant=tenant)
+            res = self.redact_text(t.text, cue=cue, known_names=known, subject=pseudo, tenant=tenant, written=written)
             for s in res.spans:
                 counts[s.type] = counts.get(s.type, 0) + 1
                 if s.type == "NAME":
@@ -115,7 +121,7 @@ class Redactor:
             nt = t.model_copy(deep=True)
             nt.text = res.text
             if t.tool_calls:
-                nt.tool_calls = [tc.model_copy(update={"arguments": self._redact_obj(tc.arguments, known, counts, pseudo, tenant)})
+                nt.tool_calls = [tc.model_copy(update={"arguments": self._redact_obj(tc.arguments, known, counts, pseudo, tenant, written)})
                                  for tc in t.tool_calls]
             turns_out.append(nt)
             # an agent question primes the next customer answer

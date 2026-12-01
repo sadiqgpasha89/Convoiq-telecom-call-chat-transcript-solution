@@ -58,6 +58,11 @@ class Settings(BaseModel):
     pii_hmac_key: str = ""                   # tokenisation key (Secret Manager)
     pii_key_version: int = 1                  # written into every token; raise it together with a new pii_hmac_key
     pii_name_review: str = "quarantine"       # quarantine | allow: possible names the detector cannot clear
+    vault_workers: int = 16                   # threads for redaction + vault I/O in the redaction service
+    vault_max_pending: int = 64               # jobs running or queued before requests are shed with 503
+    vault_rpc_timeout_s: float = 5.0          # deadline of one Firestore vault call
+    vault_job_timeout_s: float = 30.0         # redact / re-identify one request
+    vault_erase_timeout_s: float = 240.0      # erase one subject
     vault_key: str = ""                      # Fernet key for the token vault (edge only)
     attestation_key: str = ""                # edge->cloud HMAC for redaction attestation
     require_attestation: bool = False
