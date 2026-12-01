@@ -19,7 +19,7 @@ def load_tau2(path: Path | None = None) -> list[dict]:
     p = path or (CORPUS if CORPUS.exists() else SAMPLE)
     opener = gzip.open if str(p).endswith(".gz") else open
     with opener(p, "rt", encoding="utf-8") as f:  # type: ignore[arg-type]
-        return [json.loads(l) for l in f]
+        return [json.loads(line) for line in f]
 
 
 def tau2_split() -> dict[str, set[str]]:

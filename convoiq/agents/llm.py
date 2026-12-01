@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
-from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Protocol, Type, TypeVar
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
@@ -46,7 +46,7 @@ def wrap_untrusted(label: str, text: str) -> str:
 
 class LLMClient(Protocol):
     name: str
-    async def generate_json(self, system: str, user: str, schema: Type[T], max_tokens: int = 700) -> T: ...
+    async def generate_json(self, system: str, user: str, schema: type[T], max_tokens: int = 700) -> T: ...
 
 
 @dataclass
@@ -158,7 +158,7 @@ class GuardedLLM:
     def available(self) -> bool:
         return self.inner.name != "none"
 
-    async def generate_json(self, system: str, user: str, schema: Type[T], max_tokens: int = 700) -> T:
+    async def generate_json(self, system: str, user: str, schema: type[T], max_tokens: int = 700) -> T:
         if not self.available:
             raise LLMUnavailable("no LLM configured")
         if self.meter.calls >= self.max_calls:
@@ -171,7 +171,7 @@ class GuardedLLM:
         try:
             out = await asyncio.wait_for(self.inner.generate_json(SAFE_SYSTEM_PREAMBLE + "\n" + system, user, schema, max_tokens),
                                          self.timeout_s)
-        except asyncio.TimeoutError as e:
+        except TimeoutError as e:
             _calls.inc(provider=self.name, outcome="timeout")
             raise LLMUnavailable("LLM timeout") from e
         except LLMUnavailable:

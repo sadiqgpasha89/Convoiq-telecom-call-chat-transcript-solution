@@ -14,8 +14,9 @@ Design goals (spec sections 5.2 & 12.1):
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
-from typing import Callable, Iterable, Protocol
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Protocol
 
 from convoiq.privacy import names
 
@@ -37,7 +38,7 @@ class Span:
     score: float = 1.0
     source: str = "regex"
 
-    def overlaps(self, other: "Span") -> bool:
+    def overlaps(self, other: Span) -> bool:
         return self.start < other.end and other.start < self.end
 
 
@@ -53,7 +54,7 @@ class Cue:
     name: bool = False
 
     @classmethod
-    def from_agent_text(cls, text: str) -> "Cue":
+    def from_agent_text(cls, text: str) -> Cue:
         t = text.lower()
         return cls(
             pin=bool(re.search(r"\b(pin|passcode|pass code|security code|password)\b", t)),
@@ -339,8 +340,8 @@ class NameDetector:
         for m in self._honor.finditer(text):
             spans.append(Span(m.start(1), m.end(1), "NAME", m.group(1), 0.8, "honorific"))
         for m in self._full.finditer(text):
-            f, l = m.group(1), m.group(2)
-            if f.lower() in COMMON_FIRST and f.lower() not in NAME_STOP and l.lower() not in NAME_STOP:
+            first, last = m.group(1), m.group(2)
+            if first.lower() in COMMON_FIRST and first.lower() not in NAME_STOP and last.lower() not in NAME_STOP:
                 spans.append(Span(m.start(), m.end(), "NAME", m.group(0), 0.7, "gazetteer"))
         for n in self.known:                # whole words only: "Ann" must not match inside "channel"
             for m in re.finditer(rf"(?<![^\W\d_]){re.escape(n)}(?![^\W\d_])", text, re.I):
@@ -383,7 +384,9 @@ class NameDetector:
         """Places the detector cannot clear: a likely name below the redaction threshold right after a name cue, a spelled-out
         name, or words in a script the model cannot read.  The redaction policy decides whether the record may leave."""
         redact, review = names.thresholds()
-        covered = lambda a, b: any(s.start < b and a < s.end for s in spans)
+
+        def covered(a: int, b: int) -> bool:
+            return any(s.start < b and a < s.end for s in spans)
         scored = names.score_tokens(text, COMMON_FIRST_SET) if names.STRONG_CUES.search(text) else []      # only cue sites matter
         out = [Span(a, b, "NAME", text[a:b], round(p, 3), "uncertain") for a, b, p in scored
                if review <= p < redact and names.after_strong_cue(text, a) and not covered(a, b)]

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from convoiq.agents.dialogue import LOOKUP_TOOLS, MUTATING_TOOLS, TRANSFER_TOOLS, is_agent, verification_index
+from convoiq.agents.dialogue import MUTATING_TOOLS, TRANSFER_TOOLS, is_agent, verification_index
 from convoiq.contracts import EnrichedInteraction, Speaker, TrajectoryQA
 
 

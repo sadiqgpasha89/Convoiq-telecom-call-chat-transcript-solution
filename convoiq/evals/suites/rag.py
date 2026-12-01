@@ -7,7 +7,7 @@ import json
 
 from convoiq.config import ROOT
 from convoiq.evals.context import EvalContext
-from convoiq.evals.metrics import mrr, recall_at_k
+from convoiq.evals.metrics import mrr
 from convoiq.rag.retriever import HybridRetriever
 from convoiq.training.datasets import tau2_split
 
@@ -24,7 +24,7 @@ ACTION_PHRASES = {
 def run(ctx: EvalContext) -> dict:
     p = ROOT / "data" / "corpus" / "tau2_telecom_tickets.jsonl.gz"
     test_ids = tau2_split()["test"]
-    tickets = [t for t in (json.loads(l) for l in gzip.open(p, "rt")) if t["ticket_id"] in test_ids and t["root_causes"]]
+    tickets = [t for t in (json.loads(line) for line in gzip.open(p, "rt")) if t["ticket_id"] in test_ids and t["root_causes"]]
     kb = HybridRetriever(embedder=ctx.bundle.embedder)
     res: dict = {"n_queries": 0}
     stats = {m: {"r1": [], "r3": [], "r5": [], "mrr": []} for m in ("lexical", "dense", "hybrid")}

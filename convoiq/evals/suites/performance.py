@@ -18,16 +18,21 @@ def run(ctx: EvalContext) -> dict:
     try:
         for c in convs:
             raw = corpus_to_raw(c)
-            t0 = time.perf_counter(); red = pl.redact(raw)
-            t1 = time.perf_counter(); enr = pl.enrich(red)
-            t2 = time.perf_counter(); loop.run_until_complete(pl.orchestrator.analyze(enr))
+            t0 = time.perf_counter()
+            red = pl.redact(raw)
+            t1 = time.perf_counter()
+            enr = pl.enrich(red)
+            t2 = time.perf_counter()
+            loop.run_until_complete(pl.orchestrator.analyze(enr))
             t3 = time.perf_counter()
-            t_red.append((t1 - t0) * 1000); t_enr.append((t2 - t1) * 1000); t_ana.append((t3 - t2) * 1000)
+            t_red.append((t1 - t0) * 1000)
+            t_enr.append((t2 - t1) * 1000)
+            t_ana.append((t3 - t2) * 1000)
     finally:
         loop.close()
     wall = time.perf_counter() - t_all
     res = {"n": len(convs), "throughput_conv_per_s_single_thread": len(convs) / wall}
     for name, v in (("redaction", t_red), ("enrichment", t_enr), ("orchestrator", t_ana)):
         res[f"{name}_p50_ms"], res[f"{name}_p95_ms"] = percentile(v, 50), percentile(v, 95)
-    res["end_to_end_p95_ms"] = percentile([a + b + c for a, b, c in zip(t_red, t_enr, t_ana)], 95)
+    res["end_to_end_p95_ms"] = percentile([a + b + c for a, b, c in zip(t_red, t_enr, t_ana, strict=False)], 95)
     return res

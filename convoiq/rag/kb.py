@@ -71,7 +71,7 @@ class BM25:
 
     def scores(self, q: list[str]) -> np.ndarray:
         out = np.zeros(len(self.docs))
-        for i, (tf, d) in enumerate(zip(self.tf, self.docs)):
+        for i, (tf, d) in enumerate(zip(self.tf, self.docs, strict=False)):
             s = 0.0
             for t in q:
                 f = tf.get(t, 0)

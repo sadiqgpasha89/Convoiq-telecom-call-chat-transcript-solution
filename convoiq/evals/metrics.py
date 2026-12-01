@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 import numpy as np
-from sklearn.metrics import average_precision_score, brier_score_loss, f1_score, precision_recall_fscore_support, roc_auc_score
+from sklearn.metrics import average_precision_score, brier_score_loss, f1_score, roc_auc_score
 
 
 # ---- classification / calibration -------------------------------------------------------------
@@ -17,18 +17,18 @@ def macro_micro_f1(y_true: Sequence[str], y_pred: Sequence[str]) -> dict[str, fl
 
 
 def multilabel_f1(y_true: list[set[str]], y_pred: list[set[str]], labels: Iterable[str] | None = None) -> dict[str, float]:
-    labs = sorted(set(labels) if labels else {l for s in y_true + y_pred for l in s})
+    labs = sorted(set(labels) if labels else {label for s in y_true + y_pred for label in s})
     tp = fp = fn = 0
     per = {}
-    for l in labs:
-        a = sum(l in t and l in p for t, p in zip(y_true, y_pred))
-        b = sum(l not in t and l in p for t, p in zip(y_true, y_pred))
-        c = sum(l in t and l not in p for t, p in zip(y_true, y_pred))
+    for label in labs:
+        a = sum(label in t and label in p for t, p in zip(y_true, y_pred, strict=False))
+        b = sum(label not in t and label in p for t, p in zip(y_true, y_pred, strict=False))
+        c = sum(label in t and label not in p for t, p in zip(y_true, y_pred, strict=False))
         tp, fp, fn = tp + a, fp + b, fn + c
-        per[l] = 2 * a / max(2 * a + b + c, 1) if (a + c) else float("nan")
+        per[label] = 2 * a / max(2 * a + b + c, 1) if (a + c) else float("nan")
     micro = 2 * tp / max(2 * tp + fp + fn, 1)
     vals = [v for v in per.values() if not math.isnan(v)]
-    exact = float(np.mean([t == p for t, p in zip(y_true, y_pred)]))
+    exact = float(np.mean([t == p for t, p in zip(y_true, y_pred, strict=False)]))
     return {"micro_f1": micro, "macro_f1": float(np.mean(vals)) if vals else 0.0, "exact_match": exact,
             "per_label": {k: (None if math.isnan(v) else round(v, 4)) for k, v in per.items()}}
 
@@ -38,7 +38,7 @@ def ece(y: np.ndarray, p: np.ndarray, bins: int = 10) -> float:
     y, p = np.asarray(y, float), np.asarray(p, float)
     edges = np.linspace(0, 1, bins + 1)
     tot = 0.0
-    for lo, hi in zip(edges[:-1], edges[1:]):
+    for lo, hi in zip(edges[:-1], edges[1:], strict=False):
         m = (p >= lo) & ((p < hi) if hi < 1 else (p <= hi))
         if m.any():
             tot += m.mean() * abs(y[m].mean() - p[m].mean())

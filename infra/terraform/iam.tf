@@ -6,11 +6,11 @@ locals {
     ["gateway", "redaction", "enrichment", "orchestrator", "action-broker", "analytics", "monitor"],
     var.connector_mode == "simulated" ? ["telecom-sim"] : []
   )
-  internal_services = [for s in local.services : s if s != "gateway"]
-  topology          = jsondecode(file("${path.module}/generated/pubsub_topology.json"))
-  bq_tables         = jsondecode(file("${path.module}/generated/bq_tables.json"))
+  internal_services   = [for s in local.services : s if s != "gateway"]
+  topology            = jsondecode(file("${path.module}/generated/pubsub_topology.json"))
+  bq_tables           = jsondecode(file("${path.module}/generated/bq_tables.json"))
   subscriber_services = distinct([for s in local.topology.subscriptions : s.service])
-  pubsub_agent      = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+  pubsub_agent        = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
 }
 
 # One service account per service (least privilege), plus one for Pub/Sub push and one for Cloud Scheduler.

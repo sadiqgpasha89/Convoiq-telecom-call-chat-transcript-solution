@@ -12,18 +12,18 @@ Every node is optional: failure degrades the result and is recorded (`degraded_r
 """
 from __future__ import annotations
 
-import re
 import time
 from typing import Any
 
 from convoiq.agents import churn as churn_agent
 from convoiq.agents import compliance as compliance_agent
-from convoiq.agents import planner, qa as qa_agent, root_cause, summarizer
+from convoiq.agents import planner, root_cause, summarizer
+from convoiq.agents import qa as qa_agent
 from convoiq.agents.compliance import CREDIT_AMT
 from convoiq.agents.context import fetch_context
 from convoiq.agents.deps import AgentDeps
 from convoiq.agents.graph import Graph, Node
-from convoiq.contracts import (Analysis, AnalysisMode, ComplianceResult, EnrichedInteraction, GuardrailReport, Tier)
+from convoiq.contracts import Analysis, AnalysisMode, EnrichedInteraction, GuardrailReport, Tier
 from convoiq.guardrails.output import guard_output
 from convoiq.logging import get_logger
 from convoiq.platform.metrics import REGISTRY

@@ -4,8 +4,6 @@ R4/R5/R7/R8/R9/R10 have no labelled data (reported as *unmeasured* in the eval r
 their only functional evidence, so they are intentionally explicit."""
 from __future__ import annotations
 
-import pytest
-
 from convoiq.agents.compliance import RULES, check_compliance
 
 from .conftest import make_conv, needs_models

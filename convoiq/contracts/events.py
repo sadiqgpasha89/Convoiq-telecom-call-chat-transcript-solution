@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import Field
@@ -28,7 +28,7 @@ class EventEnvelope(Contract):
     type: str                                   # e.g. interaction.redacted
     version: str = "1"
     source: str = "unknown"
-    occurred_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     trace_id: str | None = None
     ordering_key: str | None = None             # customer_pseudo_id -> per-subscriber ordering
     payload: dict[str, Any]

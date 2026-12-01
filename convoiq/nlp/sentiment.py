@@ -9,7 +9,6 @@ direction accuracy on labelled synthetic data; correlation with the tau2 "Hard" 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 from convoiq.contracts import SentimentTrace, Turn
 from convoiq.nlp.text import customer_turns
@@ -105,7 +104,7 @@ def analyze_sentiment(turns: list[Turn]) -> SentimentTrace:
     # first pass to establish situation negativity
     raw = [_score_text(t.text)[0] for t in cust]
     situation_negative = (sum(raw) / len(raw)) < -0.1 or any(NEG.get(w, 0) <= -0.5 for t in cust for w in _WORD.findall(t.text.lower()))
-    for t, s in zip(cust, raw):
+    for t, s in zip(cust, raw, strict=False):
         sc = sarcasm_score(t.text, situation_negative)
         if sc >= 0.55 and s > 0:
             s = -abs(s) * 0.8 - 0.2          # sarcastic praise is negative valence

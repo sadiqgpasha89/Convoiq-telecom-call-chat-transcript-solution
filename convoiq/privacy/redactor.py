@@ -9,7 +9,6 @@ class is allowed to cross into the analytics plane.  Dual-pass design (spec 12.1
 """
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import re
@@ -146,7 +145,7 @@ class Redactor:
                                    received_at=raw.received_at)
 
 
-def second_pass(redactor: "Redactor", red: RedactedInteraction) -> RedactedInteraction:
+def second_pass(redactor: Redactor, red: RedactedInteraction) -> RedactedInteraction:
     """Dual-pass safety net: re-redact an already-redacted payload with the strict cue; recompute the attestation.
 
     Over-redaction of stray digit strings is the accepted price for never forwarding a residual identifier.

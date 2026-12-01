@@ -10,10 +10,10 @@ import json
 import sqlite3
 import threading
 import time
-from typing import Any, AsyncIterator, Callable, Protocol
+from collections.abc import AsyncIterator, Callable
+from typing import Any, Protocol
 
 from convoiq.config import Settings, get_settings
-
 
 # fn(current document or None) -> (document to write, or None to leave it, result).  Must be pure: a backend may call it again.
 Mutator = Callable[[dict | None], tuple[dict | None, Any]]
@@ -170,7 +170,7 @@ class FirestoreStore:
         p: dict[str, Any] = {"_doc": json.dumps(doc, default=str)}
         if ttl:
             import datetime as dt
-            p["_expires_at"] = dt.datetime.fromtimestamp(time.time() + ttl, dt.timezone.utc)
+            p["_expires_at"] = dt.datetime.fromtimestamp(time.time() + ttl, dt.UTC)
         return p
 
     async def put(self, coll, key, doc, ttl=None):

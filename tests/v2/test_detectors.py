@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -11,7 +11,7 @@ from convoiq.anomaly.outage import OutageDetector, poisson_sf
 from convoiq.evals.metrics import jsd, mmd_permutation, psi_categorical, psi_continuous
 from convoiq.monitor import DriftMonitor
 
-T0 = datetime(2026, 9, 1, 8, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 9, 1, 8, 0, tzinfo=UTC)
 
 
 def test_poisson_sf_matches_closed_form():
@@ -22,7 +22,6 @@ def test_poisson_sf_matches_closed_form():
 
 
 def feed_background(d: OutageDetector, tower: str, hours: int, per_hour: int = 1):
-    t = T0
     for h in range(hours):
         for k in range(per_hour):
             d.observe(tower, T0 + timedelta(hours=h, minutes=10 + 20 * k), "NO_SERVICE", f"bg-{h}-{k}")

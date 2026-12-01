@@ -8,11 +8,10 @@ Jurisdiction-specific legal text must be supplied per tenant - these rules encod
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
-from convoiq.agents.dialogue import (ACCOUNT_ACTION, TRANSFER_OFFER, TRANSFER_TOOLS, agent_lookup_index, first_account_action,
-                                      is_agent, verification_index)
+from convoiq.agents.dialogue import TRANSFER_OFFER, TRANSFER_TOOLS, first_account_action, is_agent, verification_index
 from convoiq.config import Settings
 from convoiq.contracts import ComplianceResult, EnrichedInteraction, Evidence, Severity, Speaker, Violation
 from convoiq.tokens import token_pattern

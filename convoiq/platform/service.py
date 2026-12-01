@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Awaitable, Callable
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -20,7 +20,7 @@ from convoiq.config import Settings, get_settings
 from convoiq.contracts import EventEnvelope
 from convoiq.logging import get_logger
 from convoiq.platform.auth import Authenticator, Principal, effective_tenant, require, require_tenant
-from convoiq.platform.bus import EventBus, PermanentError, decode_push, dead_letter, make_bus
+from convoiq.platform.bus import EventBus, PermanentError, dead_letter, decode_push, make_bus
 from convoiq.platform.metrics import REGISTRY
 from convoiq.platform.resilience import TokenBucket
 from convoiq.platform.store import Idempotency, Store, make_store

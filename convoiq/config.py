@@ -9,7 +9,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -109,7 +109,7 @@ class Settings(BaseModel):
     psi_retrain: float = 0.25
 
     @classmethod
-    def from_env(cls, prefix: str = "CONVOIQ_") -> "Settings":
+    def from_env(cls, prefix: str = "CONVOIQ_") -> Settings:
         kw: dict = {}
         for name, field in cls.model_fields.items():
             raw = os.getenv(prefix + name.upper())

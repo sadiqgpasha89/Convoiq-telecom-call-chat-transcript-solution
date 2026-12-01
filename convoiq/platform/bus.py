@@ -9,7 +9,8 @@ import asyncio
 import base64
 import json
 from collections import defaultdict
-from typing import Awaitable, Callable, Protocol
+from collections.abc import Awaitable, Callable
+from typing import Protocol
 
 from convoiq.config import Settings, get_settings
 from convoiq.contracts import EventEnvelope

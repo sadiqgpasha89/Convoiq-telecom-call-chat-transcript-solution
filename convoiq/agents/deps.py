@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
 
 from convoiq.agents.llm import GuardedLLM, LLMClient, NoLLM, make_llm
 from convoiq.agents.tools import InMemoryTelecomTools, TelecomContext
@@ -34,7 +34,7 @@ class AgentDeps:
 
     @classmethod
     def build(cls, settings: Settings | None = None, bundle: ModelBundle | None = None, tools: TelecomContext | None = None,
-              llm: LLMClient | None = None) -> "AgentDeps":
+              llm: LLMClient | None = None) -> AgentDeps:
         s = settings or get_settings()
         bundle = bundle or ModelBundle.load(s)
         return cls(settings=s, bundle=bundle, retriever=HybridRetriever(embedder=bundle.embedder),

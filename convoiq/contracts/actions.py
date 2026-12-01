@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import Field
@@ -39,10 +39,10 @@ class ActionRequest(Contract):
     amount_usd: float | None = None
     customer_pseudo_id: str | None = None
     created_by: str = "action_planner"
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     @classmethod
-    def build(cls, interaction_id: str, type: ActionType, params: dict[str, Any], **kw: Any) -> "ActionRequest":
+    def build(cls, interaction_id: str, type: ActionType, params: dict[str, Any], **kw: Any) -> ActionRequest:
         return cls(action_id=action_key(interaction_id, type.value, params, kw.get("tenant_id", DEFAULT_TENANT)), interaction_id=interaction_id,
                    type=type, params=params, **kw)
 

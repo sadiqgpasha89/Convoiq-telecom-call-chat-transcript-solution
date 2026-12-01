@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from convoiq import erasure
 from convoiq.config import Settings, get_settings
-from convoiq.contracts import (EventEnvelope, RawInteraction, RedactedInteraction, TOPIC_RAW, TOPIC_REDACTED)
+from convoiq.contracts import TOPIC_RAW, TOPIC_REDACTED, EventEnvelope, RawInteraction, RedactedInteraction
 from convoiq.contracts.events import TOPIC_ERASURE, TOPIC_ERASURE_RESULTS
 from convoiq.logging import get_logger
 from convoiq.platform.auth import Principal, effective_tenant, require, require_tenant

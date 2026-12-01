@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from convoiq.contracts import ChurnSignals, Speaker, Turn
+from convoiq.contracts import ChurnSignals, Turn
 from convoiq.nlp.entities import find_competitors
 from convoiq.nlp.text import customer_turns
 

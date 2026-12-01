@@ -23,29 +23,29 @@ locals {
   external_principals = join(",", [for e, r in var.api_principals : "${e}:${r}"])
 
   common_env = {
-    CONVOIQ_ENV                    = var.env
-    CONVOIQ_GCP_PROJECT            = var.project_id
-    CONVOIQ_GCP_REGION             = var.region
-    CONVOIQ_BIGQUERY_DATASET       = google_bigquery_dataset.lake.dataset_id
-    CONVOIQ_PUBSUB_TOPIC_PREFIX    = local.topic_prefix
-    CONVOIQ_BUS_BACKEND            = "pubsub"
-    CONVOIQ_STORE_BACKEND          = "firestore"
-    CONVOIQ_WAREHOUSE_BACKEND      = "bigquery"
-    CONVOIQ_AUTH_MODE              = "oidc"
-    CONVOIQ_LLM_PROVIDER           = var.llm_provider
-    CONVOIQ_LLM_MODEL              = var.llm_model
-    CONVOIQ_LLM_DAILY_BUDGET_USD   = tostring(var.llm_daily_budget_usd)
-    CONVOIQ_CONNECTOR_MODE         = var.connector_mode
-    CONVOIQ_REDACTION_URL          = local.run_url["redaction"]
-    CONVOIQ_ENRICHMENT_URL         = local.run_url["enrichment"]
-    CONVOIQ_ORCHESTRATOR_URL       = local.run_url["orchestrator"]
-    CONVOIQ_ACTION_BROKER_URL      = local.run_url["action-broker"]
-    CONVOIQ_ANALYTICS_URL          = local.run_url["analytics"]
-    CONVOIQ_MONITOR_URL            = local.run_url["monitor"]
-    CONVOIQ_TELECOM_SIM_URL        = var.connector_mode == "simulated" ? local.run_url["telecom-sim"] : ""
-    CONVOIQ_SALESFORCE_URL         = var.salesforce_url
-    CONVOIQ_SERVICENOW_URL         = var.servicenow_url
-    CONVOIQ_BILLING_URL            = var.billing_url
+    CONVOIQ_ENV                  = var.env
+    CONVOIQ_GCP_PROJECT          = var.project_id
+    CONVOIQ_GCP_REGION           = var.region
+    CONVOIQ_BIGQUERY_DATASET     = google_bigquery_dataset.lake.dataset_id
+    CONVOIQ_PUBSUB_TOPIC_PREFIX  = local.topic_prefix
+    CONVOIQ_BUS_BACKEND          = "pubsub"
+    CONVOIQ_STORE_BACKEND        = "firestore"
+    CONVOIQ_WAREHOUSE_BACKEND    = "bigquery"
+    CONVOIQ_AUTH_MODE            = "oidc"
+    CONVOIQ_LLM_PROVIDER         = var.llm_provider
+    CONVOIQ_LLM_MODEL            = var.llm_model
+    CONVOIQ_LLM_DAILY_BUDGET_USD = tostring(var.llm_daily_budget_usd)
+    CONVOIQ_CONNECTOR_MODE       = var.connector_mode
+    CONVOIQ_REDACTION_URL        = local.run_url["redaction"]
+    CONVOIQ_ENRICHMENT_URL       = local.run_url["enrichment"]
+    CONVOIQ_ORCHESTRATOR_URL     = local.run_url["orchestrator"]
+    CONVOIQ_ACTION_BROKER_URL    = local.run_url["action-broker"]
+    CONVOIQ_ANALYTICS_URL        = local.run_url["analytics"]
+    CONVOIQ_MONITOR_URL          = local.run_url["monitor"]
+    CONVOIQ_TELECOM_SIM_URL      = var.connector_mode == "simulated" ? local.run_url["telecom-sim"] : ""
+    CONVOIQ_SALESFORCE_URL       = var.salesforce_url
+    CONVOIQ_SERVICENOW_URL       = var.servicenow_url
+    CONVOIQ_BILLING_URL          = var.billing_url
   }
 
   secret_env = {

@@ -14,8 +14,7 @@ from pydantic import BaseModel, Field
 
 from convoiq.agents.deps import AgentDeps
 from convoiq.agents.llm import LLMUnavailable, wrap_untrusted
-from convoiq.contracts import (Analysis, ChurnAssessment, Claim, ComplianceResult, Diagnosis, EnrichedInteraction, Evidence,
-                               TrajectoryQA)
+from convoiq.contracts import ChurnAssessment, Claim, ComplianceResult, Diagnosis, EnrichedInteraction, Evidence, TrajectoryQA
 from convoiq.guardrails.grounding import EvidenceUniverse, verify_claims
 from convoiq.guardrails.output import COMMITMENT, IMPERATIVE_TO_SYSTEM, LEGAL
 from convoiq.nlp.text import conversation_text

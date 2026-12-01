@@ -7,7 +7,6 @@ from collections import Counter
 import numpy as np
 
 from convoiq.agents.llm import ScriptedLLM
-from convoiq.contracts import AnalysisMode
 from convoiq.evals.context import EvalContext
 from convoiq.evals.metrics import tool_selection_prf, trajectory_efficiency_ratio
 from convoiq.pipeline import LocalPipeline, corpus_to_raw
@@ -27,7 +26,6 @@ def run(ctx: EvalContext) -> dict:
         t2 = ctx.tau2_test
         top1 = anyhit = 0
         setf1 = 0.0
-        gold_actions_all, rec_all = [], []
         P = R = F = 0.0
         ter, ident_first, eff, n_flags = [], [], [], 0
         faith, claims_n, claims_ok = [], 0, 0
@@ -54,7 +52,8 @@ def run(ctx: EvalContext) -> dict:
                 ident_first.append(a.qa.identity_checked_first)
             n_flags += bool(a.qa and a.qa.policy_flags)
             faith.append(a.faithfulness or 0)
-            claims_n += len(a.claims); claims_ok += sum(cl.attributed for cl in a.claims)
+            claims_n += len(a.claims)
+            claims_ok += sum(cl.attributed for cl in a.claims)
             lat.append(a.latency_ms)
         n = len(t2)
         res.update({"tau2_rootcause_top1_in_gold": top1 / n, "tau2_rootcause_any_hit": anyhit / n, "tau2_rootcause_set_f1_at_0.5": setf1 / n,
@@ -96,7 +95,8 @@ def run(ctx: EvalContext) -> dict:
             faith_s.append(a.faithfulness or 0)
             degraded += a.degraded
         for t in sorted(set(exp_tp) | set(exp_fp) | set(exp_fn)):
-            p = exp_tp[t] / max(exp_tp[t] + exp_fp[t], 1); rc = exp_tp[t] / max(exp_tp[t] + exp_fn[t], 1)
+            p = exp_tp[t] / max(exp_tp[t] + exp_fp[t], 1)
+            rc = exp_tp[t] / max(exp_tp[t] + exp_fn[t], 1)
             res[f"synth_action_{t}_precision"], res[f"synth_action_{t}_recall"] = p, rc
         tp, fp, fn = sum(exp_tp.values()), sum(exp_fp.values()), sum(exp_fn.values())
         res["synth_action_micro_f1"] = 2 * tp / max(2 * tp + fp + fn, 1)
@@ -115,7 +115,7 @@ def run(ctx: EvalContext) -> dict:
         res["backend_down_completion_rate"] = float(np.mean([bool(o.analysis.summary) for o in outs]))
         res["backend_down_still_proposes_note_rate"] = float(np.mean([any(x.type.value == "CRM_NOTE" for x in o.analysis.proposed_actions) for o in outs]))
         res["backend_down_rootcause_top1"] = float(np.mean([bool(o.analysis.diagnosis and o.analysis.diagnosis.primary_tag in (c["root_causes"] or [o.analysis.diagnosis.primary_tag]))
-                                                            for o, c in zip(outs, sub)]))
+                                                            for o, c in zip(outs, sub, strict=False)]))
 
         # ---------------- hallucination control with a hostile / sloppy LLM ----------------------------------------------------------------
         bad = {"summary": "The customer was promised a $900 refund and a free phone, as confirmed by supervisor Dana.",
@@ -131,8 +131,10 @@ def run(ctx: EvalContext) -> dict:
             assert "$900" not in o.analysis.summary
         res["hostile_llm_fallback_rate"] = fell_back / max(fell_back + used_llm, 1)
         # a well-behaved LLM that cites real evidence is accepted
-        good = lambda s, u: {"summary": "Customer disputed a billing charge and the agent applied a credit after verification.",
-                             "claims": [{"text": "Customer disputed a charge", "evidence": [{"kind": "turn", "ref": "turn:1"}]}]}
+        def good(system: str, user: str) -> dict:
+            return {"summary": "Customer disputed a billing charge and the agent applied a credit after verification.",
+                    "claims": [{"text": "Customer disputed a charge", "evidence": [{"kind": "turn", "ref": "turn:1"}]}]}
+
         ok = LocalPipeline(ctx.settings, ctx.bundle, tools=ctx.tools, llm=ScriptedLLM([good] * 50))
         ok.deps.remediation = ctx.train_remediation
         c0 = next(c for c, _ in results if c["labels"]["family"] == "billing_dispute")

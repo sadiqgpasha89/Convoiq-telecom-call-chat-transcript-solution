@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import random
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from convoiq.platform.store import Store
@@ -77,7 +77,7 @@ class SimBackend:
         existing = await self.store.get(coll, key)
         if existing is not None:
             return {**existing, "replayed": True}
-        out = {**doc, id_field: f"{coll}-{key[:12]}", "created_at": datetime.now(timezone.utc).isoformat()}
+        out = {**doc, id_field: f"{coll}-{key[:12]}", "created_at": datetime.now(UTC).isoformat()}
         await self.store.put(coll, key, out)
         return out
 

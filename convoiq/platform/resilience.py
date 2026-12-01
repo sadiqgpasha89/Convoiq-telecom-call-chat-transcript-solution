@@ -9,7 +9,8 @@ from __future__ import annotations
 import asyncio
 import random
 import time
-from typing import Any, Awaitable, Callable, Type, TypeVar
+from collections.abc import Awaitable, Callable
+from typing import TypeVar
 
 from convoiq.logging import get_logger
 from convoiq.platform.metrics import REGISTRY
@@ -64,8 +65,8 @@ class CircuitBreaker:
         return res
 
 
-async def retry(fn: Callable[[], Awaitable[T]], *, attempts: int = 3, base: float = 0.2, cap: float = 5.0,
-                retry_on: tuple[Type[BaseException], ...] = (Exception,), name: str = "op",
+async def retry[T](fn: Callable[[], Awaitable[T]], *, attempts: int = 3, base: float = 0.2, cap: float = 5.0,
+                retry_on: tuple[type[BaseException], ...] = (Exception,), name: str = "op",
                 sleep: Callable[[float], Awaitable[None]] = asyncio.sleep) -> T:
     """Exponential backoff with full jitter."""
     last: BaseException | None = None
@@ -84,10 +85,10 @@ async def retry(fn: Callable[[], Awaitable[T]], *, attempts: int = 3, base: floa
     raise last
 
 
-async def with_timeout(coro: Awaitable[T], seconds: float, what: str = "operation") -> T:
+async def with_timeout[T](coro: Awaitable[T], seconds: float, what: str = "operation") -> T:
     try:
         return await asyncio.wait_for(coro, seconds)
-    except asyncio.TimeoutError as e:
+    except TimeoutError as e:
         raise TimeoutError(f"{what} exceeded {seconds}s budget") from e
 
 

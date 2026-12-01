@@ -24,16 +24,13 @@ from sklearn.isotonic import IsotonicRegression
 from sklearn.model_selection import GroupKFold, StratifiedKFold
 
 from convoiq.config import ROOT
-from convoiq.data.noise import asr_noise
 from convoiq.evals import metrics as M
-from convoiq.models.classical import (CHURN_DEFAULT_ROW, ChurnModel, InjectionClassifier, IssueClassifier, LsaEmbedder,
-                                      ResolutionRiskModel, RootCauseModel)
+from convoiq.models.classical import CHURN_DEFAULT_ROW, ChurnModel, InjectionClassifier, IssueClassifier, LsaEmbedder, ResolutionRiskModel, RootCauseModel
 from convoiq.models.features import STRUCT_NAMES, customer_view, model_text, struct_vector
 from convoiq.models.registry import save_model
 from convoiq.nlp.sentiment import analyze_sentiment
-from convoiq.taxonomy import ROOT_CAUSES
 from convoiq.training import injection_data as inj
-from convoiq.training.datasets import data_hash, load_tau2, prep, split_tau2, synthetic, CORPUS, SAMPLE
+from convoiq.training.datasets import CORPUS, SAMPLE, data_hash, load_tau2, prep, split_tau2, synthetic
 
 VERSION = "2.0.0"
 SEED = 0
@@ -51,7 +48,7 @@ def build_pool(split: str, n_syn: int, seed: int):
     pool = []
     for c in tau:
         pool.append({"src": "tau2", "group": c["task_id"], "conv": c})
-    for i, c in enumerate(syn + noisy):
+    for c in syn + noisy:
         pool.append({"src": "synthetic", "group": c["conv_id"], "conv": c})
     return pool
 
@@ -89,7 +86,7 @@ def train_issue(pool, out, dh):
             best, bestT = nll, T
     model.T = float(bestT)
     metrics["temperature"] = model.T
-    metrics["confusion_pairs_top"] = Counter(f"{a}->{b}" for a, b in zip(y, pred) if a != b).most_common(6)
+    metrics["confusion_pairs_top"] = Counter(f"{a}->{b}" for a, b in zip(y, pred, strict=False) if a != b).most_common(6)
     save_model("issue", model, {"version": VERSION, "data_hash": dh, "cv": "GroupKFold(5) by task/conv", "metrics": metrics,
                                 "classes": classes, "limitations": "synthetic classes are template-derived; re-validate on live traffic"}, out)
     log(f"issue: {metrics['overall']} tau2={metrics['tau2']['macro_f1']:.3f} syn={metrics['synthetic']['macro_f1']:.3f}")
@@ -101,16 +98,16 @@ def train_rootcause(pool, out, dh):
     Y = [set(p["conv"]["root_causes"]) for p in pool]
     g = np.array([p["group"] for p in pool])
     src = np.array([p["src"] for p in pool])
-    labels = sorted({l for ys in Y for l in ys})
-    oof = {l: np.zeros(len(pool)) for l in labels}
+    labels = sorted({label for ys in Y for label in ys})
+    oof = {label: np.zeros(len(pool)) for label in labels}
     for tr, te in GroupKFold(5).split(texts, Y, g):
         m = RootCauseModel().fit([texts[i] for i in tr], [Y[i] for i in tr])
         probs = m.predict_proba_texts([texts[i] for i in te])
-        for l, p in probs.items():
-            oof[l][te] = p
+        for label, p in probs.items():
+            oof[label][te] = p
     model = RootCauseModel().fit(texts, Y)
     model.tune_thresholds(oof, Y)
-    pred = [{l for l in labels if l in oof and oof[l][i] >= model.thresholds.get(l, 0.5)} for i in range(len(pool))]
+    pred = [{label for label in labels if label in oof and oof[label][i] >= model.thresholds.get(label, 0.5)} for i in range(len(pool))]
     metrics = {}
     for s in ("tau2", "synthetic"):
         mk = np.where(src == s)[0]
@@ -120,14 +117,14 @@ def train_rootcause(pool, out, dh):
     # early-warning variant: first 6 turns only (tau2 only)
     ti = np.where(src == "tau2")[0]
     t6 = [model_text(prep(pool[i]["conv"]), 6) for i in ti]
-    oof6 = {l: np.zeros(len(ti)) for l in labels}
+    oof6 = {label: np.zeros(len(ti)) for label in labels}
     gt = g[ti]
     Yt = [Y[i] for i in ti]
     for tr, te in GroupKFold(5).split(t6, Yt, gt):
         m6 = RootCauseModel().fit([t6[i] for i in tr], [Yt[i] for i in tr])
-        for l, p in m6.predict_proba_texts([t6[i] for i in te]).items():
-            oof6[l][te] = p
-    pred6 = [{l for l in labels if l in oof6 and oof6[l][i] >= 0.5} for i in range(len(ti))]
+        for label, p in m6.predict_proba_texts([t6[i] for i in te]).items():
+            oof6[label][te] = p
+    pred6 = [{label for label in labels if label in oof6 and oof6[label][i] >= 0.5} for i in range(len(ti))]
     metrics["tau2_first6turns"] = {k: v for k, v in M.multilabel_f1(Yt, pred6).items() if k != "per_label"}
     save_model("rootcause", model, {"version": VERSION, "data_hash": dh, "metrics": metrics, "labels": labels,
                                     "thresholds": model.thresholds, "cv": "GroupKFold(5) by task/conv"}, out)
@@ -227,7 +224,6 @@ def train_injection(pool, out, dh):
     atk = inj.attacks(4000, seed=2)
     metrics = {"leave_one_family_out": {}}
     fams = list(inj.FAMILIES)
-    rs = np.random.default_rng(1)
     for f in fams:
         train_a = [t for t, fam in atk if fam != f]
         test_a = [t for t, fam in inj.attacks(300, seed=77, families=[f])]
@@ -316,7 +312,10 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     dh = data_hash(CORPUS if CORPUS.exists() else SAMPLE)
     only = set(filter(None, args.only.split(",")))
-    want = lambda k: not only or k in only
+
+    def want(k: str) -> bool:
+        return not only or k in only
+
     t0 = time.time()
     pool = build_pool(args.split, args.n_syn, args.seed)
     log(f"pool: {Counter(p['src'] for p in pool)}  split={args.split}")

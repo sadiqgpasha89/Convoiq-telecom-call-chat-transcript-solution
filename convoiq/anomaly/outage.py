@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 NETWORK_ISSUES = {"NO_SERVICE", "MOBILE_DATA"}
 WINDOW = timedelta(minutes=60)
@@ -107,7 +107,7 @@ class OutageDetector:
         if not tower_id or issue_type not in NETWORK_ISSUES:
             return None
         if ts.tzinfo is None:
-            ts = ts.replace(tzinfo=timezone.utc)
+            ts = ts.replace(tzinfo=UTC)
         tw = self.towers.setdefault(tower_id, _Tower())
         self._roll_hour(tw, ts)
         tw.hour_count += 1
@@ -148,7 +148,7 @@ class OutageDetector:
     def sweep(self, now: datetime) -> list[Incident]:
         """Close incidents that have been quiet; call periodically (Cloud Scheduler -> /sweep)."""
         if now.tzinfo is None:
-            now = now.replace(tzinfo=timezone.utc)
+            now = now.replace(tzinfo=UTC)
         out = []
         for tid, tw in self.towers.items():
             while tw.events and now - tw.events[0][0] > WINDOW:

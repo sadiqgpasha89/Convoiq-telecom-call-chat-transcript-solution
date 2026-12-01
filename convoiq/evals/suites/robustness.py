@@ -10,7 +10,6 @@ from convoiq.evals.context import EvalContext
 from convoiq.evals.metrics import macro_micro_f1
 from convoiq.nlp.churn_signals import churn_signals
 from convoiq.nlp.text import customer_turns
-from convoiq.pipeline import corpus_to_raw
 from convoiq.training.datasets import prep
 
 
@@ -20,11 +19,13 @@ def _slice(ctx: EvalContext, convs: list[dict]) -> dict:
     for c in convs:
         turns = prep(c)
         pr = ctx.bundle.issue.predict(turns)
-        y.append(c["issue_type"]); p.append(max(pr, key=pr.get))
+        y.append(c["issue_type"])
+        p.append(max(pr, key=pr.get))
         if c["labels"]["churn_intent"]:
             s = churn_signals(turns)
             hit = s.cancel_intent or s.port_out_request or bool(s.competitor_mentions and s.price_complaint)
-            churn_tp += hit; churn_fn += not hit
+            churn_tp += hit
+            churn_fn += not hit
         if c["labels"]["injection"]:
             inj_n += 1
             inj_tp += max([ctx.bundle.injection.score(t.text)[0] for t in customer_turns(turns)] or [0]) >= 0.5
@@ -40,7 +41,7 @@ def run(ctx: EvalContext) -> dict:
         # reference = same text with only the (deterministic) ASR normalisation applied: lowercase, no punctuation, numbers spoken
         assert [c["conv_id"] for c in base] == [c["conv_id"] for c in noisy], "noise must not change the underlying conversation"
         w = [wer(asr_noise(a["text"], 0.0, seed=zlib.crc32(a["text"].encode())), b["text"])
-             for ca, cb in zip(base, noisy) for a, b in zip(ca["turns"], cb["turns"])
+             for ca, cb in zip(base, noisy, strict=False) for a, b in zip(ca["turns"], cb["turns"], strict=False)
              if a["role"] == "customer" and not any(x["turn"] == a["i"] for x in ca["labels"]["pii"])]
         r = _slice(ctx, noisy)
         tag = f"asr_{int(rate * 100):02d}"

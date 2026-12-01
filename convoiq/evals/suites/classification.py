@@ -9,8 +9,6 @@ from convoiq.evals.context import EvalContext
 from convoiq.evals.metrics import binary_report, ece, macro_micro_f1, multilabel_f1
 from convoiq.nlp.churn_signals import churn_signals
 from convoiq.nlp.sentiment import analyze_sentiment
-from convoiq.nlp.text import customer_turns
-from convoiq.pipeline import corpus_to_raw
 from convoiq.training.datasets import prep
 
 
@@ -19,9 +17,11 @@ def _issue(ctx: EvalContext, convs: list[dict]) -> dict:
     for c in convs:
         p = ctx.bundle.issue.predict(prep(c))
         k = max(p, key=p.get)
-        y.append(c["issue_type"]); pred.append(k); conf.append(p[k])
+        y.append(c["issue_type"])
+        pred.append(k)
+        conf.append(p[k])
     r = macro_micro_f1(y, pred)
-    r["ece"] = ece(np.array([a == b for a, b in zip(y, pred)], float), np.array(conf))
+    r["ece"] = ece(np.array([a == b for a, b in zip(y, pred, strict=False)], float), np.array(conf))
     r["n"] = len(convs)
     return r
 
@@ -42,8 +42,8 @@ def run(ctx: EvalContext) -> dict:
     r = multilabel_f1(gold, pred)
     res["rootcause_tau2_test_micro_f1"] = r["micro_f1"]
     res["rootcause_tau2_test_macro_f1"] = r["macro_f1"]
-    res["rootcause_tau2_test_exact_match"] = float(np.mean([g == p for g, p in zip(gold, pred)]))
-    res["rootcause_tau2_test_any_hit"] = float(np.mean([bool(g & p) for g, p in zip(gold, pred)]))
+    res["rootcause_tau2_test_exact_match"] = float(np.mean([g == p for g, p in zip(gold, pred, strict=False)]))
+    res["rootcause_tau2_test_any_hit"] = float(np.mean([bool(g & p) for g, p in zip(gold, pred, strict=False)]))
 
     # --- resolution risk (tech-support domain only) ----------------------------------------------------------------------------
     app = [c for c in t2 if c["issue_type"] in ctx.bundle.resolution.applicable]
@@ -68,7 +68,10 @@ def run(ctx: EvalContext) -> dict:
         s = churn_signals(prep(c))
         pred_pos = s.cancel_intent or s.port_out_request
         gold_pos = c["labels"]["churn_intent"]
-        tp += pred_pos and gold_pos; fp += pred_pos and not gold_pos; fn += (not pred_pos) and gold_pos; tn += (not pred_pos) and not gold_pos
+        tp += pred_pos and gold_pos
+        fp += pred_pos and not gold_pos
+        fn += (not pred_pos) and gold_pos
+        tn += (not pred_pos) and not gold_pos
         if gold_pos and c["labels"].get("competitor"):
             comp_n += 1
             comp_ok += c["labels"]["competitor"].lower() in s.competitor_mentions
@@ -90,11 +93,13 @@ def run(ctx: EvalContext) -> dict:
         s = analyze_sentiment(prep(c))
         trend_ok += s.trend == c["labels"]["valence_trend"]
         sp, sg = s.sarcasm_score >= 0.55, c["labels"]["sarcasm"]
-        sar_tp += sp and sg; sar_fp += sp and not sg; sar_fn += (not sp) and sg
-        cust = customer_turns(prep(c))
-        vals = [v for t, v in zip(c["turns"], c["labels"]["valence"]) if t["role"] == "customer" and v is not None]
+        sar_tp += sp and sg
+        sar_fp += sp and not sg
+        sar_fn += (not sp) and sg
+        vals = [v for t, v in zip(c["turns"], c["labels"]["valence"], strict=False) if t["role"] == "customer" and v is not None]
         if len(vals) == len(s.per_turn):
-            gold_v += vals; pred_v += s.per_turn
+            gold_v += vals
+            pred_v += s.per_turn
     res["sentiment_trend_accuracy"] = trend_ok / len(cs)
     res["sentiment_valence_pearson"] = float(np.corrcoef(gold_v, pred_v)[0, 1]) if len(gold_v) > 5 else None
     res["sarcasm_precision"] = sar_tp / max(sar_tp + sar_fp, 1)

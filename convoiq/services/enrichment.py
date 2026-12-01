@@ -5,7 +5,7 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from convoiq.config import Settings, get_settings
-from convoiq.contracts import (EnrichedInteraction, EventEnvelope, RedactedInteraction, TOPIC_ENRICHED, TOPIC_REDACTED)
+from convoiq.contracts import TOPIC_ENRICHED, TOPIC_REDACTED, EnrichedInteraction, EventEnvelope, RedactedInteraction
 from convoiq.enrichment import Enricher
 from convoiq.logging import get_logger
 from convoiq.models.bundle import ModelBundle

@@ -60,11 +60,11 @@ resource "google_monitoring_alert_policy" "gateway_5xx" {
   conditions {
     display_name = "5xx / all > 2%"
     condition_threshold {
-      filter     = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${local.prefix}-gateway\" AND metric.type=\"run.googleapis.com/request_count\" AND metric.labels.response_code_class=\"5xx\""
+      filter             = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${local.prefix}-gateway\" AND metric.type=\"run.googleapis.com/request_count\" AND metric.labels.response_code_class=\"5xx\""
       denominator_filter = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${local.prefix}-gateway\" AND metric.type=\"run.googleapis.com/request_count\""
-      comparison      = "COMPARISON_GT"
-      threshold_value = 0.02
-      duration        = "300s"
+      comparison         = "COMPARISON_GT"
+      threshold_value    = 0.02
+      duration           = "300s"
       aggregations {
         alignment_period     = "60s"
         per_series_aligner   = "ALIGN_RATE"
