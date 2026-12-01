@@ -11,7 +11,7 @@ are justified — each claim tied to evidence, each action gated by a determinis
 ## What it does
 | Plane | Capability |
 |---|---|
-| Privacy | Dual-pass PII/PCI redaction, HMAC tokens, encrypted vault, GDPR erase, signed attestation checked again in the cloud |
+| Privacy | Dual-pass PII/PCI redaction, HMAC tokens, encrypted vault, tracked cross-store GDPR erasure ([docs/PRIVACY.md](docs/PRIVACY.md)), signed attestation checked again in the cloud |
 | Understanding | Issue/intent, root-cause hypotheses, sentiment arc, sarcasm cue, churn cues & competitors, code-switching, injection/fraud signals |
 | Agents | DAG: context → diagnosis (ML + case votes + RAG + live BSS/OSS verification) → compliance (R1–R10) → QA → churn → summary → action plan; optional LLM behind guards |
 | Actions | Policy engine (limits, caps, identity, quarantine, kill switch), approvals (HITL), idempotent connectors, deferral + reconcile, audit in BigQuery |

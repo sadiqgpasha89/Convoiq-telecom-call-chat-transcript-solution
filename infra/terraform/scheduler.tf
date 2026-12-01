@@ -1,9 +1,10 @@
-# Cloud Scheduler -> OIDC calls to internal services (the scheduler SA holds run.invoker on exactly these two services).
+# Cloud Scheduler -> OIDC calls to internal services (the scheduler SA holds run.invoker on exactly the services targeted here).
 locals {
   jobs = {
     "monitor-sweep"   = { svc = "monitor", path = "/v1/sweep", cron = "*/5 * * * *", desc = "close quiet network incidents" }
     "monitor-drift"   = { svc = "monitor", path = "/v1/drift/run", cron = "7 * * * *", desc = "hourly drift evaluation" }
     "broker-reconcile" = { svc = "action-broker", path = "/v1/reconcile", cron = "*/10 * * * *", desc = "retry DEFERRED actions after connector outages" }
+    "erasure-retry"    = { svc = "redaction", path = "/v1/erase-retry", cron = "*/15 * * * *", desc = "re-run incomplete subject erasures" }
   }
 }
 

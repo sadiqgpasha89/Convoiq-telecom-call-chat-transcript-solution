@@ -6,16 +6,19 @@ append-only audit row + result event.  A global kill switch freezes all automati
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from convoiq import erasure
 from convoiq.config import Settings, get_settings
 from convoiq.connectors import ConnectorRouter, make_router
 from convoiq.contracts import (ActionRequest, ActionResult, ActionStatus, ActionType, ApprovalDecision, EventEnvelope,
                                TOPIC_ACTIONS_PROPOSED, TOPIC_ACTIONS_RESULT)
+from convoiq.contracts.events import TOPIC_ERASURE
 from convoiq.guardrails.policy import PolicyContext, evaluate
 from convoiq.logging import get_logger
 from convoiq.platform.auth import Principal, effective_tenant, require, require_platform, require_tenant
@@ -64,7 +67,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
         led = await st.get("credit_ledger", tkey(tenant, pid)) or {"entries": []}
         cutoff = (datetime.now(timezone.utc) - timedelta(days=ROLLING_DAYS)).isoformat()
         led["entries"] = [e for e in led["entries"] if e["ts"] >= cutoff] + [{"ts": datetime.now(timezone.utc).isoformat(), "amount": amount}]
-        await st.put("credit_ledger", tkey(tenant, pid), led)
+        await st.put("credit_ledger", tkey(tenant, pid), led, ttl=(ROLLING_DAYS + 1) * 86400)
 
     async def audit(a: ActionRequest, status: ActionStatus, msg: str = "", decisions: list[str] | None = None, ref: str | None = None,
                     approver: str | None = None, attempts: int = 0, target: str | None = None) -> ActionResult:
@@ -133,9 +136,45 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
             a = ActionRequest.model_validate(ev.payload)
         except Exception as e:
             raise PermanentError(f"invalid action: {type(e).__name__}") from e
+        if await erasure.is_erased(st, a.tenant_id, a.customer_pseudo_id, a.interaction_id, ev.occurred_at):
+            return
         await handle(a)
 
     handler = add_push_consumer(app, "/pubsub/actions", on_proposed)
+
+    # ---- subject erasure ------------------------------------------------------------------------------------------
+    async def erase_subject(tenant: str, pid: str, rid: str, requested_at: str) -> dict:
+        subject = erasure.subject_hash(tenant, pid)
+        found, external = [], []
+        async for key, d in st.scan("actions", tkey(tenant, "")):
+            if (d.get("request") or {}).get("customer_pseudo_id") == pid or d.get("erased_subject") == subject:
+                found.append((key, d))
+        interactions = sorted({d["request"]["interaction_id"] for _, d in found if "request" in d})
+        await erasure.tombstone(st, tenant, pid, requested_at, interactions)
+        for key, d in found:
+            aid = key.split(":", 1)[1]
+            if "request" in d:
+                ref = d.get("external_ref")
+                stub = {"status": "ERASED", "erased_subject": subject, "external": {"action_id": aid, "type": d["request"]["type"], "external_ref": ref}
+                        if ref else None}
+                alias = "erased-" + hashlib.sha256(f"{rid}|{aid}".encode()).hexdigest()[:24]
+                audit_prm = {"tenant": tenant, "aid": aid, "alias": alias}
+                # keep the financial / action evidence, cut every link to the person and every free-text field
+                await wh.execute(f"UPDATE {wh.t('actions_audit')} SET action_id = {wh.p('alias')}, interaction_id = {wh.p('alias')}, "
+                                 f"params_json = NULL, message = NULL, policy_decisions = NULL, external_ref = NULL "
+                                 f"WHERE tenant_id = {wh.p('tenant')} AND action_id = {wh.p('aid')}", audit_prm)
+                await st.put("actions", key, stub)          # last: until it succeeds a retry still finds the record
+                d = stub
+            if d.get("external"):
+                external.append(d["external"])
+        for iid in interactions:
+            left = await wh.query(f"SELECT COUNT(*) AS n FROM {wh.t('actions_audit')} WHERE tenant_id = {wh.p('tenant')} "
+                                  f"AND interaction_id = {wh.p('iid')}", {"tenant": tenant, "iid": iid})
+            if left[0]["n"]:
+                raise RuntimeError("identifiable audit rows remain")
+        return {"deidentified": {"actions": len(found)}, "external": external}
+
+    erase_handler = add_push_consumer(app, "/pubsub/erasure", erasure.participant("action-broker", lambda: app.state.bus, erase_subject))
 
     # ---- human approval API ---------------------------------------------------------------------------------------
     @app.get("/v1/approvals")
@@ -192,7 +231,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
         return {"enabled": k.enabled}
 
     app.state.handle = handle
-    return Service("action-broker", app, {TOPIC_ACTIONS_PROPOSED: handler}, state={"handle": handle, "warehouse": wh})
+    return Service("action-broker", app, {TOPIC_ACTIONS_PROPOSED: handler, TOPIC_ERASURE: erase_handler}, state={"handle": handle, "warehouse": wh})
 
 
 def create():

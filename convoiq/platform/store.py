@@ -10,7 +10,7 @@ import json
 import sqlite3
 import threading
 import time
-from typing import Any, Protocol
+from typing import Any, AsyncIterator, Protocol
 
 from convoiq.config import Settings, get_settings
 
@@ -21,6 +21,7 @@ class Store(Protocol):
     async def put_if_absent(self, coll: str, key: str, doc: dict, ttl: float | None = None) -> bool: ...
     async def delete(self, coll: str, key: str) -> None: ...
     async def list(self, coll: str, prefix: str = "", limit: int = 100) -> list[dict]: ...
+    def scan(self, coll: str, prefix: str = "") -> AsyncIterator[tuple[str, dict]]: ...       # every match, in bounded pages
 
 
 class MemoryStore:
@@ -53,6 +54,12 @@ class MemoryStore:
     async def list(self, coll, prefix="", limit=100):
         out = [v[0] for (c, k), v in sorted(self._d.items()) if c == coll and k.startswith(prefix) and self._alive(v)]
         return out[:limit]
+
+    async def scan(self, coll, prefix=""):
+        for k in [k for (c, k) in sorted(self._d) if c == coll and k.startswith(prefix)]:
+            doc = await self.get(coll, k)
+            if doc is not None:
+                yield k, doc
 
 
 class SqliteStore:
@@ -94,6 +101,18 @@ class SqliteStore:
             rows = self._db.execute("SELECT doc FROM kv WHERE coll=? AND substr(k, 1, ?)=? AND (exp IS NULL OR exp>?) ORDER BY k LIMIT ?",
                                     (coll, len(prefix), prefix, time.time(), limit)).fetchall()
         return [json.loads(r[0]) for r in rows]
+
+    async def scan(self, coll, prefix="", page: int = 500):
+        after = ""
+        while True:
+            with self._lock:
+                rows = self._db.execute("SELECT k, doc FROM kv WHERE coll=? AND substr(k, 1, ?)=? AND k>? AND (exp IS NULL OR exp>?) "
+                                        "ORDER BY k LIMIT ?", (coll, len(prefix), prefix, after, time.time(), page)).fetchall()
+            for k, doc in rows:
+                yield k, json.loads(doc)
+            if len(rows) < page:
+                return
+            after = rows[-1][0]
 
 
 class FirestoreStore:
@@ -154,6 +173,24 @@ class FirestoreStore:
             d = snap.to_dict() or {}
             out.append(json.loads(d["_doc"]) if "_doc" in d else d)
         return out
+
+
+    async def scan(self, coll, prefix="", page: int = 500):
+        col = self._db.collection(f"{self.prefix}_{coll}")
+        start = prefix.replace("/", "%2F")
+        base = col.order_by("__name__")
+        if prefix:
+            base = base.end_at({"__name__": col.document(start + "\uf8ff")})
+        last = None
+        while True:
+            q = base.start_after(last) if last is not None else (base.start_at({"__name__": col.document(start)}) if prefix else base)
+            snaps = [s async for s in q.limit(page).stream()]
+            for snap in snaps:
+                d = snap.to_dict() or {}
+                yield snap.id.replace("%2F", "/"), json.loads(d["_doc"]) if "_doc" in d else d
+            if len(snaps) < page:
+                return
+            last = snaps[-1]
 
 
 def make_store(settings: Settings | None = None) -> Store:

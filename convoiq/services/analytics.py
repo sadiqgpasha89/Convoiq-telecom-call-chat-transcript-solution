@@ -11,9 +11,11 @@ from typing import Any
 
 from fastapi import Depends, HTTPException, Query, Request
 
+from convoiq import erasure
 from convoiq.config import Settings, get_settings
 from convoiq.contracts import (Analysis, EnrichedInteraction, EventEnvelope, TOPIC_ACTIONS_RESULT, TOPIC_ANALYZED, TOPIC_ENRICHED,
                                TOPIC_INCIDENTS)
+from convoiq.contracts.events import TOPIC_ERASURE
 from convoiq.logging import get_logger
 from convoiq.platform.auth import Principal, require, require_tenant
 from convoiq.platform.bus import PermanentError
@@ -87,6 +89,8 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
             e = EnrichedInteraction.model_validate(ev.payload)
         except Exception as ex:
             raise PermanentError(f"invalid enriched: {type(ex).__name__}") from ex
+        if await erasure.is_erased(st, e.tenant_id, e.customer_pseudo_id, e.interaction_id, ev.occurred_at):
+            return
         await wh.insert("interactions_fact", [interaction_row(e)])
         await st.put("agent_ids", tkey(e.tenant_id, e.interaction_id), {"agent_id": e.meta.agent_id}, ttl=86400)
         await set_stage(st, e.tenant_id, e.interaction_id, "enriched", tier=e.tier.value)
@@ -96,6 +100,8 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
             a = Analysis.model_validate(ev.payload)
         except Exception as ex:
             raise PermanentError(f"invalid analysis: {type(ex).__name__}") from ex
+        if await erasure.is_erased(st, a.tenant_id, a.customer_pseudo_id, a.interaction_id, ev.occurred_at):
+            return
         meta = await st.get("agent_ids", tkey(a.tenant_id, a.interaction_id)) or {}
         for table, rows in insight_rows(a, meta.get("agent_id")).items():
             await wh.insert(table, rows)
@@ -104,6 +110,8 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
 
     async def on_result(ev: EventEnvelope) -> None:
         p = ev.payload
+        if await erasure.is_erased(st, p["tenant_id"], None, p.get("interaction_id"), ev.occurred_at):
+            return
         key = tkey(p["tenant_id"], p.get("interaction_id", ""))
         stt = await st.get("status", key) or {"stage": "analyzed"}
         acts = stt.get("actions", {})
@@ -118,7 +126,46 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
                                      "n_interactions", "expected_rate", "observed_rate", "zscore", "status", "ticket_ref")}
         await wh.insert("network_incidents_fact", [row])
 
-    subs = {TOPIC_ENRICHED: add_push_consumer(app, "/pubsub/enriched", on_enriched),
+    subject_tables = ("compliance_violations_fact", "agent_qa_fact", "insights_fact", "interactions_fact")    # children first
+
+    async def erase_subject(tenant: str, pid: str, rid: str, requested_at: str) -> dict:
+        prm = {"tenant": tenant, "pid": pid}
+        mine = f"tenant_id = {wh.p('tenant')} AND customer_pseudo_id = {wh.p('pid')}"
+        work = tkey(tenant, rid)
+        ids = set((await st.get("erasure_work", work) or {}).get("interaction_ids", []))
+        for table in ("interactions_fact", "insights_fact"):
+            ids |= {r["interaction_id"] for r in await wh.query(f"SELECT interaction_id FROM {wh.t(table)} WHERE {mine}", prm)}
+        async for _, doc in st.scan("analysis", tkey(tenant, "")):
+            if doc.get("customer_pseudo_id") == pid:
+                ids.add(doc["interaction_id"])
+        ordered = sorted(ids)
+        # persist the resolved ids BEFORE deleting: a retry after a partial failure must still know what to remove
+        await st.put("erasure_work", work, {"interaction_ids": ordered})
+        await erasure.tombstone(st, tenant, pid, requested_at, ordered)
+        for iid in ordered:
+            for coll in ("status", "analysis", "agent_ids"):
+                await st.delete(coll, tkey(tenant, iid))
+        rows = 0
+        for k in range(0, len(ordered), 500):
+            chunk = ordered[k:k + 500]
+            names = {f"i{n}": v for n, v in enumerate(chunk)}
+            where_ids = f"tenant_id = {wh.p('tenant')} AND interaction_id IN ({', '.join(wh.p(n) for n in names)})"
+            for table in subject_tables:
+                rows += await wh.execute(f"DELETE FROM {wh.t(table)} WHERE {where_ids}", {"tenant": tenant, **names})
+            for table in subject_tables:                                               # verify
+                left = await wh.query(f"SELECT COUNT(*) AS n FROM {wh.t(table)} WHERE {where_ids}", {"tenant": tenant, **names})
+                if left[0]["n"]:
+                    raise RuntimeError(f"rows remain in {table}")
+        for table in ("interactions_fact", "insights_fact"):
+            if (await wh.query(f"SELECT COUNT(*) AS n FROM {wh.t(table)} WHERE {mine}", prm))[0]["n"]:
+                raise RuntimeError(f"subject rows remain in {table}")
+        await st.delete("erasure_work", work)
+        return {"deleted": {"warehouse_rows": rows, "interactions": len(ordered)}}
+
+    erase_handler = add_push_consumer(app, "/pubsub/erasure", erasure.participant("analytics", lambda: app.state.bus, erase_subject))
+
+    subs = {TOPIC_ERASURE: erase_handler,
+            TOPIC_ENRICHED: add_push_consumer(app, "/pubsub/enriched", on_enriched),
             TOPIC_ANALYZED: add_push_consumer(app, "/pubsub/analyzed", on_analyzed),
             TOPIC_ACTIONS_RESULT: add_push_consumer(app, "/pubsub/actions-result", on_result),
             TOPIC_INCIDENTS: add_push_consumer(app, "/pubsub/incidents", on_incident)}

@@ -55,7 +55,7 @@ resource "google_firestore_database" "main" {
 # TTL policies on the `_expires_at` field written by FirestoreStore for collections that carry a ttl
 locals {
   ttl_collections = concat(
-    ["convoiq_ingest", "convoiq_status", "convoiq_analysis", "convoiq_agent_ids", "convoiq_open_tickets", "convoiq_llm_budget"],
+    ["convoiq_ingest", "convoiq_status", "convoiq_analysis", "convoiq_agent_ids", "convoiq_open_tickets", "convoiq_llm_budget", "convoiq_credit_ledger", "convoiq_redaction_quarantine"],
     [for s in local.services : "convoiq_idem_${s}"]
   )
 }

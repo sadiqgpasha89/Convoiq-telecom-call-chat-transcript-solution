@@ -6,17 +6,20 @@ from datetime import datetime, timezone
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from convoiq import erasure
 from convoiq.agents import AgentDeps, Orchestrator
 from convoiq.agents.tools import HttpTelecomTools, TelecomContext
 from convoiq.config import Settings, get_settings
 from convoiq.contracts import (Analysis, EnrichedInteraction, EventEnvelope, TOPIC_ACTIONS_PROPOSED, TOPIC_ANALYZED, TOPIC_ENRICHED)
-from convoiq.hitl import HitlQueue, review_reasons
+from convoiq.contracts.events import TOPIC_ERASURE
+from convoiq.hitl import COLL as HITL_COLL, HitlQueue, review_reasons
 from convoiq.logging import get_logger
 from convoiq.models.bundle import ModelBundle
 from convoiq.platform.auth import Principal, require, require_tenant
 from convoiq.platform.bus import PermanentError
 from convoiq.platform.service import add_push_consumer, create_app
 from convoiq.services.common import Service, TokenProvider, make_event
+from convoiq.tenancy import tkey
 
 log = get_logger("convoiq.orchestrator.svc")
 
@@ -80,9 +83,20 @@ def build(settings: Settings | None = None, *, bus=None, store=None, bundle: Mod
             enr = EnrichedInteraction.model_validate(ev.payload)
         except Exception as e:
             raise PermanentError(f"invalid enriched interaction: {type(e).__name__}") from e
+        if await erasure.is_erased(store_, enr.tenant_id, enr.customer_pseudo_id, enr.interaction_id, ev.occurred_at):
+            return
         await run(enr, ev.trace_id)
 
     handler = add_push_consumer(app, "/pubsub/enriched", on_enriched)
+
+    async def erase_subject(tenant: str, pid: str, rid: str, requested_at: str) -> dict:
+        found = [(k, d) async for k, d in store_.scan(HITL_COLL, tkey(tenant, "")) if d.get("customer_pseudo_id") == pid]
+        await erasure.tombstone(store_, tenant, pid, requested_at, [d["interaction_id"] for _, d in found])
+        for key, _ in found:
+            await store_.delete(HITL_COLL, key)
+        return {"deleted": {"reviews": len(found)}}
+
+    erase_handler = add_push_consumer(app, "/pubsub/erasure", erasure.participant("orchestrator", lambda: app.state.bus, erase_subject))
 
     @app.post("/v1/analyze", response_model=Analysis)
     async def analyze(req: AnalyzeRequest, request: Request, p: Principal = Depends(require("ingest", "service", "analyst"))):
@@ -104,7 +118,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, bundle: Mod
     async def stats(request: Request, p: Principal = Depends(require("analyst", "approver"))):
         return await hitl.stats(require_tenant(p, request))
 
-    return Service("orchestrator", app, {TOPIC_ENRICHED: handler}, state={"orch": orch, "run": run, "deps": deps})
+    return Service("orchestrator", app, {TOPIC_ENRICHED: handler, TOPIC_ERASURE: erase_handler}, state={"orch": orch, "run": run, "deps": deps})
 
 
 def create():

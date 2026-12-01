@@ -45,6 +45,7 @@ class TokenVault(Protocol):
     def put(self, token: str, typ: str, value: str, subject: str | None = None, tenant: str = DEFAULT_TENANT) -> None: ...
     def get(self, token: str, actor: str, purpose: str, tenant: str = DEFAULT_TENANT) -> str | None: ...
     def erase_subject(self, subject: str, tenant: str = DEFAULT_TENANT) -> int: ...
+    def count_subject(self, subject: str, tenant: str = DEFAULT_TENANT) -> int: ...
 
 
 class SqliteVault:
@@ -105,6 +106,11 @@ class SqliteVault:
                     self._db.execute("UPDATE vault SET subject=? WHERE token=? AND subject=?", (other[0], token, subject))
             self._db.commit()
             return n
+
+    def count_subject(self, subject: str, tenant: str = DEFAULT_TENANT) -> int:
+        """Values still linked to the subject (0 after a successful erasure)."""
+        with self._lock:
+            return self._db.execute("SELECT COUNT(*) FROM vault_subjects WHERE subject=? AND tenant=?", (subject, tenant)).fetchone()[0]
 
     def audit_log(self) -> list[tuple]:
         with self._lock:
@@ -169,6 +175,11 @@ class FirestoreVault:
                 d.reference.delete()
                 n += 1
         return n
+
+    def count_subject(self, subject: str, tenant: str = DEFAULT_TENANT) -> int:
+        col = self._db.collection(self._v)
+        docs = [*col.where("subjects", "array_contains", subject).stream(), *col.where("subject", "==", subject).stream()]
+        return sum((d.to_dict() or {}).get("tenant", DEFAULT_TENANT) == tenant for d in docs)
 
 
 def make_vault(settings) -> TokenVault:

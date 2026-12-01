@@ -17,6 +17,14 @@
       "analytics",
       "monitor"
     ],
+    "convoiq-erasure-requests": [
+      "redaction"
+    ],
+    "convoiq-erasure-results": [
+      "analytics",
+      "action-broker",
+      "orchestrator"
+    ],
     "convoiq-incidents": [
       "monitor"
     ],
@@ -107,6 +115,34 @@
       "path": "/pubsub/incidents",
       "service": "analytics",
       "topic": "convoiq-incidents"
+    },
+    {
+      "ack_deadline_s": 600,
+      "name": "analytics-erasure",
+      "path": "/pubsub/erasure",
+      "service": "analytics",
+      "topic": "convoiq-erasure-requests"
+    },
+    {
+      "ack_deadline_s": 300,
+      "name": "broker-erasure",
+      "path": "/pubsub/erasure",
+      "service": "action-broker",
+      "topic": "convoiq-erasure-requests"
+    },
+    {
+      "ack_deadline_s": 300,
+      "name": "orchestrator-erasure",
+      "path": "/pubsub/erasure",
+      "service": "orchestrator",
+      "topic": "convoiq-erasure-requests"
+    },
+    {
+      "ack_deadline_s": 60,
+      "name": "redaction-erasure-results",
+      "path": "/pubsub/erasure-results",
+      "service": "redaction",
+      "topic": "convoiq-erasure-results"
     }
   ],
   "topics": [
@@ -117,6 +153,8 @@
     "convoiq-actions-proposed",
     "convoiq-actions-result",
     "convoiq-incidents",
-    "convoiq-dead-letter"
+    "convoiq-dead-letter",
+    "convoiq-erasure-requests",
+    "convoiq-erasure-results"
   ]
 }

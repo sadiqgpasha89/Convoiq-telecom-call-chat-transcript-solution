@@ -25,8 +25,8 @@ Alert: *dead-letter backlog* (undelivered messages > 0 for 10 min).
 
 ## Incident: PII found downstream
 1. Flip the kill switch; stop the `enrichment` push subscription (`gcloud pubsub subscriptions modify-push-config … --push-endpoint=""` pauses delivery).
-2. Identify tokens/interaction ids from the `residual_findings` / cloud re-scan alert; call `POST $REDACTION/v1/erase` with the customer id (admin) for GDPR erasure of the vault entries.
-3. Purge affected BigQuery partitions (`bq query` DELETE by `interaction_id`), file a privacy incident, add a regression case in `tests/v2` and a detector rule in `privacy/detectors.py`.
+2. Identify tokens/interaction ids from the `residual_findings` / cloud re-scan alert; run `POST $REDACTION/v1/erase` for each affected subject (admin) and follow [PRIVACY.md](PRIVACY.md) until the request is `COMPLETED`.
+3. Subjects without a resolvable id need a manual `DELETE` by `interaction_id`. File a privacy incident, add a regression case in `tests/v2` and a detector rule in `privacy/detectors.py`.
 
 ## Outage alert (tower incident)
 `monitor` publishes `incident.opened` with an `OSS_TICKET` proposal. If the detector is noisy: check `GET $MONITOR/v1/incidents`; tune `OUTAGE_*` env vars; false alarms are deduplicated per tower for the incident window. After monitor restarts, detection may lag for one window while state is rebuilt from `interactions_fact`.
