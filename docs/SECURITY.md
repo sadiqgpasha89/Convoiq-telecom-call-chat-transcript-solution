@@ -8,7 +8,8 @@
 | **Edge** | optional: telco redacts on-prem and calls `/v1/interactions/redacted` | the attestation (HMAC over turn hashes) is verified; a cloud-side re-scan rejects payloads with residual PII |
 
 ## Controls
-* **AuthN/Z** – Cloud Run IAM + app-level OIDC (`auth_mode=oidc`): principal → roles + tenant map (`ingest`, `analyst`, `approver`, `admin`, `service`). Internal service-to-service calls use the `service` role. Pub/Sub push uses a dedicated SA and audience-bound OIDC tokens. `apikey` mode exists for dev only.
+* **AuthN/Z** – Cloud Run IAM + app-level OIDC (`auth_mode=oidc`): principal → roles + tenant map (`ingest`, `analyst`, `approver`, `admin`, `service`). Internal service-to-service calls use the `service` role. Pub/Sub push uses a dedicated SA and audience-bound OIDC tokens. `apikey` and `none` run only with `CONVOIQ_ENV=local` or `test`.
+* **Startup validation** – in `dev`, `staging` and `prod` a service refuses to start unless `auth_mode=oidc`, no static API key is configured, `oidc_audience` is set, and every `CONVOIQ_ALLOWED_SERVICE_ACCOUNTS` entry is `email:roles[:tenant]` with known roles. Unknown environment names are refused, and so is `local`/`test` on Cloud Run.
 * **Network** – internal ingress for all but the gateway; gateway behind external HTTPS LB + Cloud Armor (per-client rate limit, preconfigured SQLi/XSS WAF rules); Direct VPC egress through Cloud NAT for stable egress IP.
 * **PII** – dual-pass redaction, HMAC pseudonymisation (stable per customer, key-rotatable), Fernet vault, TTL on vault entries, GDPR erase and audited re-identification (admin-only, every call logged).
 * **Prompt injection** – customer text is untrusted: scored by a classifier + regex; high score → `SAFE_MODE` (only note/escalate actions); retrieved KB text and tool outputs are treated as data; the LLM can only choose from a closed hypothesis set and its summary is dropped unless claims resolve to evidence.
