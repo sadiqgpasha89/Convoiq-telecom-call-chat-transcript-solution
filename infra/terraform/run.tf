@@ -49,8 +49,8 @@ locals {
   }
 
   secret_env = {
-    CONVOIQ_PII_HMAC_KEY    = "pii-hmac-key"
-    CONVOIQ_ATTESTATION_KEY = "attestation-key"
+    CONVOIQ_PII_HMAC_KEY             = "pii-hmac-key"
+    CONVOIQ_ATTESTATION_KEY          = "attestation-key"
     CONVOIQ_ATTESTATION_KEY_PREVIOUS = "attestation-key-previous"
   }
 }
