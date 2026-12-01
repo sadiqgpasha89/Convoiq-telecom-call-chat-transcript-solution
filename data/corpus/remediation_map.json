@@ -1,0 +1,55 @@
+{
+ "airplane_mode_on": [
+  "user:toggle_airplane_mode"
+ ],
+ "bad_network_preference": [
+  "user:set_network_mode_preference"
+ ],
+ "bad_vpn": [
+  "user:disconnect_vpn",
+  "user:set_network_mode_preference"
+ ],
+ "bad_wifi_calling": [
+  "user:toggle_wifi_calling"
+ ],
+ "break_apn_mms_setting": [
+  "user:reset_apn_settings",
+  "user:reboot_device"
+ ],
+ "break_app_both_permissions": [
+  "user:grant_app_permission",
+  "assistant:refuel_data"
+ ],
+ "break_app_sms_permission": [
+  "user:grant_app_permission"
+ ],
+ "break_app_storage_permission": [
+  "user:grant_app_permission"
+ ],
+ "contract_end_suspension": [
+  "assistant:transfer_to_human_agents"
+ ],
+ "data_mode_off": [
+  "user:toggle_data"
+ ],
+ "data_saver_mode_on": [
+  "user:toggle_data_saver_mode"
+ ],
+ "data_usage_exceeded": [
+  "assistant:refuel_data"
+ ],
+ "lock_sim_card_pin": [
+  "assistant:transfer_to_human_agents"
+ ],
+ "user_abroad_roaming_disabled_off": [
+  "user:toggle_roaming",
+  "assistant:enable_roaming",
+  "user:set_network_mode_preference"
+ ],
+ "user_abroad_roaming_disabled_on": [
+  "assistant:enable_roaming"
+ ],
+ "user_abroad_roaming_enabled_off": [
+  "user:toggle_roaming"
+ ]
+}

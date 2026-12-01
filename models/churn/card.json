@@ -1,0 +1,28 @@
+{
+ "version": "2.0.0",
+ "data_hash": "16320c9c1ec72448db59aa0a26a0b95401046bef5d02fd3aeb906448e3055e91",
+ "metrics": {
+  "oof_raw": {
+   "n": 7043,
+   "positive_rate": 0.2653698707936959,
+   "brier": 0.134493178265236,
+   "ece": 0.01457602493167786,
+   "roc_auc": 0.8465853261037045,
+   "pr_auc": 0.6632992673675617
+  },
+  "lift_at_10pct": 2.879771328858407,
+  "oof_calibrated_insample": {
+   "n": 7043,
+   "positive_rate": 0.2653698707936959,
+   "brier": 0.13302786337793968,
+   "ece": 1.473886877785775e-17,
+   "roc_auc": 0.8488231274494049,
+   "pr_auc": 0.6526058379757187
+  }
+ },
+ "cv": "StratifiedKFold(5)",
+ "source": "IBM Telco Customer Churn (Apache-2.0)",
+ "limitations": "US-style telco survey data; fusion with conversation signals uses expert priors until 30/60/90-day retention outcomes are available to recalibrate",
+ "sha256": "c5eec4031cf39a071cf0c6c9a4f14d39fe4fbb9b27cd8f31f0da8084ee019df7",
+ "trained_at": "2026-12-01T16:59:06Z"
+}

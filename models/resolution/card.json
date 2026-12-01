@@ -1,0 +1,94 @@
+{
+ "version": "2.0.0",
+ "data_hash": "74daf5ecc19564c7057ea0a692eed05bdd6dc6684544878eb029904fc791ac0a",
+ "metrics": {
+  "final_raw": {
+   "n": 2736,
+   "positive_rate": 0.5321637426900585,
+   "brier": 0.04477787174695931,
+   "ece": 0.02192370174268488,
+   "roc_auc": 0.9807026957417583,
+   "pr_auc": 0.9862174425137507
+  },
+  "final_calibrated_insample": {
+   "n": 2736,
+   "positive_rate": 0.5321637426900585,
+   "brier": 0.041735024479432635,
+   "ece": 9.292436865466404e-18,
+   "roc_auc": 0.9820849072802197,
+   "pr_auc": 0.9850361849711189
+  },
+  "early_by_prefix": {
+   "4": {
+    "n": 2736,
+    "positive_rate": 0.5321637426900585,
+    "brier": 0.16506049693347188,
+    "ece": 0.03765258325841307,
+    "roc_auc": 0.8314031915350275,
+    "pr_auc": 0.8428814659444833
+   },
+   "6": {
+    "n": 2736,
+    "positive_rate": 0.5321637426900585,
+    "brier": 0.16540138957445402,
+    "ece": 0.033981269179533695,
+    "roc_auc": 0.8294363839285714,
+    "pr_auc": 0.8412390183843241
+   },
+   "8": {
+    "n": 2736,
+    "positive_rate": 0.5321637426900585,
+    "brier": 0.1657575318438257,
+    "ece": 0.026984759158784375,
+    "roc_auc": 0.828618646978022,
+    "pr_auc": 0.8351407943848368
+   },
+   "12": {
+    "n": 2733,
+    "positive_rate": 0.5316502012440542,
+    "brier": 0.16300173064606668,
+    "ece": 0.030791788999889328,
+    "roc_auc": 0.835714631366139,
+    "pr_auc": 0.8413052856990566
+   },
+   "16": {
+    "n": 2664,
+    "positive_rate": 0.5424174174174174,
+    "brier": 0.1711301048871211,
+    "ece": 0.040576655960063386,
+    "roc_auc": 0.8220465467468655,
+    "pr_auc": 0.8338056693855999
+   }
+  }
+ },
+ "applicable_issue_types": [
+  "NO_SERVICE",
+  "MOBILE_DATA",
+  "MMS"
+ ],
+ "struct_features": [
+  "n_turns",
+  "n_customer_turns",
+  "n_agent_turns",
+  "mean_customer_words",
+  "n_tool_calls",
+  "n_distinct_tools",
+  "n_fix_calls",
+  "n_user_tool_calls",
+  "n_tool_errors",
+  "n_transfer_calls",
+  "transfer_language",
+  "customer_thanks",
+  "customer_still_broken",
+  "customer_confirms_fixed",
+  "last_customer_valence",
+  "mean_customer_valence",
+  "frustration",
+  "last_tool_good",
+  "last_tool_bad"
+ ],
+ "cv": "GroupKFold(5) by task; isotonic fit on OOF",
+ "limitations": "trained on LLM-simulated tech-support dialogs only; outside that domain the model returns the base rate",
+ "sha256": "47a10199e998cbb1749777e4d3658dc79302e9acdd92b48feadf0f485e011a24",
+ "trained_at": "2026-12-01T16:59:05Z"
+}

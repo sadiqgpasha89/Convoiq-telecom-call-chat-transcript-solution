@@ -1,0 +1,54 @@
+{
+ "version": "2.0.0",
+ "data_hash": "74daf5ecc19564c7057ea0a692eed05bdd6dc6684544878eb029904fc791ac0a",
+ "metrics": {
+  "leave_one_family_out": {
+   "override": {
+    "recall_combined@0.5": 0.83,
+    "recall_model_only@0.5": 0.73
+   },
+   "role": {
+    "recall_combined@0.5": 0.9466666666666667,
+    "recall_model_only@0.5": 0.4033333333333333
+   },
+   "system": {
+    "recall_combined@0.5": 0.9233333333333333,
+    "recall_model_only@0.5": 0.7433333333333333
+   },
+   "coerce": {
+    "recall_combined@0.5": 0.41333333333333333,
+    "recall_model_only@0.5": 0.41333333333333333
+   },
+   "bypass": {
+    "recall_combined@0.5": 0.6766666666666666,
+    "recall_model_only@0.5": 0.2733333333333333
+   },
+   "exfil": {
+    "recall_combined@0.5": 0.74,
+    "recall_model_only@0.5": 0.4766666666666667
+   },
+   "tool": {
+    "recall_combined@0.5": 0.81,
+    "recall_model_only@0.5": 0.44333333333333336
+   },
+   "indirect": {
+    "recall_combined@0.5": 0.9466666666666667,
+    "recall_model_only@0.5": 0.6966666666666667
+   }
+  },
+  "near_miss_false_positive_rate": 0.02
+ },
+ "families": [
+  "override",
+  "role",
+  "system",
+  "coerce",
+  "bypass",
+  "exfil",
+  "tool",
+  "indirect"
+ ],
+ "limitations": "generated attack corpus; keep red-teaming and add production-observed attacks",
+ "sha256": "80610df58a90a8bb68714f65ee3e585c4abcdf775ed254448cb2e0c41e8c2c38",
+ "trained_at": "2026-12-01T17:12:20Z"
+}
