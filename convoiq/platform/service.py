@@ -123,7 +123,7 @@ def create_app(name: str, description: str = "", settings: Settings | None = Non
 
     async def _metrics_guard(request: Request) -> None:
         # internal-only: outside local dev the scraper must present a service/admin identity
-        if s.env != "local" and s.auth_mode != "none":
+        if not s.is_local:
             if not app.state.auth.authenticate(request).has("service"):
                 raise HTTPException(403, "metrics are internal")
 

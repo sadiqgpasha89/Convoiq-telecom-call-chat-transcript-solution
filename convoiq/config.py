@@ -13,6 +13,9 @@ from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parent.parent
 
+LOCAL_ENVS = frozenset({"local", "test"})                 # the only profiles where static keys / anonymous access may run
+ENVIRONMENTS = LOCAL_ENVS | {"dev", "staging", "prod"}
+
 
 def _b(name: str, default: bool) -> bool:
     v = os.getenv(name)
@@ -20,7 +23,7 @@ def _b(name: str, default: bool) -> bool:
 
 
 class Settings(BaseModel):
-    env: str = "local"                       # local | dev | staging | prod
+    env: str = "local"                       # local | test | dev | staging | prod
     service_name: str = "convoiq"
     log_level: str = "INFO"
     version: str = "2.0.0"
@@ -47,7 +50,7 @@ class Settings(BaseModel):
     llm_daily_budget_usd: float = 200.0
 
     # --- security ------------------------------------------------------------------------
-    auth_mode: str = "apikey"                # none | apikey | oidc
+    auth_mode: str = "apikey"                # none | apikey (both local/test only) | oidc
     api_keys: str = ""                       # "key1:ingest|analyst,key2:admin" (hashed in memory)
     oidc_audience: str = ""
     service_api_key: str = ""               # outbound credential for service-to-service calls when auth_mode=apikey
@@ -116,24 +119,43 @@ class Settings(BaseModel):
         return cls(**kw)
 
     @property
+    def is_local(self) -> bool:
+        return self.env in LOCAL_ENVS
+
+    @property
     def is_prod(self) -> bool:
         return self.env == "prod"
 
     def validate_for_runtime(self) -> list[str]:
         """Return a list of fatal misconfigurations (prod must not run with dev defaults)."""
         problems = []
+        if self.env not in ENVIRONMENTS:         # a typo such as "production" must not fall back to the lenient rules
+            problems.append(f"env must be one of {', '.join(sorted(ENVIRONMENTS))}")
+        if self.is_local and os.getenv("K_SERVICE"):
+            problems.append(f"env={self.env} is not allowed on Cloud Run (set CONVOIQ_ENV)")
+        if not self.is_local:
+            if self.auth_mode != "oidc":
+                problems.append(f"auth_mode={self.auth_mode} is not allowed in {self.env}: only oidc")
+            if self.api_keys or self.service_api_key:
+                problems.append(f"static API keys must not be configured in {self.env}")
+            problems += self._identity_problems()
         if self.is_prod:
-            if self.auth_mode == "none":
-                problems.append("auth_mode=none is not allowed in prod")
             if not self.pii_hmac_key:
                 problems.append("pii_hmac_key must be set in prod")
             if self.bus_backend == "memory":
                 problems.append("bus_backend=memory is not allowed in prod")
             if self.store_backend in {"memory", "sqlite"}:
                 problems.append("store_backend must be firestore in prod")
-            if self.auth_mode == "oidc" and not self.oidc_audience:
-                problems.append("oidc_audience required for oidc auth")
         return problems
+
+    def _identity_problems(self) -> list[str]:
+        """Trusted OIDC identity configuration: an audience and a well-formed principal -> roles -> tenant map."""
+        from convoiq.platform.auth import principal_map_problems  # imported late: auth depends on this module
+
+        problems = []
+        if not self.oidc_audience.strip():
+            problems.append("oidc_audience is required for oidc auth")
+        return problems + principal_map_problems(self.allowed_service_accounts)
 
 
 _override: Settings | None = None

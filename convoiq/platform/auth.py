@@ -1,10 +1,10 @@
 """Authentication & RBAC.
 
-* ``apikey``  - static keys for partners / local dev: ``CONVOIQ_API_KEYS="k1:ingest|analyst,k2:admin"``
+* ``apikey``  - static keys, **local/test profiles only**: ``CONVOIQ_API_KEYS="k1:ingest|analyst,k2:admin"``
                 (only SHA-256 digests are kept in memory; compared in constant time).
 * ``oidc``    - Google-signed ID tokens (Cloud Run IAM / IAP / Pub/Sub push / service accounts). The
                 token's audience and email are verified; roles come from the ``allowed_service_accounts`` map (email[:role|role]).
-* ``none``    - local only (refused in prod by ``Settings.validate_for_runtime``).
+* ``none``    - local/test only.  ``Settings.validate_for_runtime`` refuses both outside local/test: deployments use OIDC.
 
 Tenancy: every identity is bound to exactly one tenant by the operator's mapping (``key:roles:tenant`` /
 ``email:roles:tenant``) or, for IdP tokens without a mapping, by a validated ``tenant_id`` claim.  ``*`` (all tenants) may only be
@@ -30,6 +30,7 @@ log = get_logger("convoiq.auth")
 
 TENANT_HEADER = "x-convoiq-tenant"          # lets a platform-scoped caller (e.g. the gateway) narrow a call to one tenant
 ANONYMOUS = "anonymous-dev"
+ROLES = frozenset({"ingest", "analyst", "approver", "admin", "service"})
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,9 @@ def _grant(who: str, spec: str, default_roles: frozenset[str]) -> Grant:
         raise ValueError(f"invalid tenant for principal {who}")
     if tenant == ALL_TENANTS and not roles <= {"service", "admin"}:
         raise ValueError(f"all-tenant scope is only allowed for service/admin principals ({who})")
+    unknown = roles - ROLES
+    if unknown:
+        raise ValueError(f"unknown role(s) {', '.join(sorted(unknown))} for principal {who}")
     return Grant(roles, tenant or None)
 
 
@@ -78,6 +82,26 @@ def parse_principals(spec: str) -> dict[str, Grant]:
         email = email.strip().lower()
         _add(out, email, _grant(email, rest, frozenset({"service"})), email)
     return out
+
+
+def principal_map_problems(spec: str) -> list[str]:
+    """Strict check for deployed environments: at least one entry, each ``email:roles[:tenant]`` with explicit roles."""
+    items = [x.strip() for x in spec.split(",") if x.strip()]
+    if not items:
+        return ["allowed_service_accounts (principal -> role map) is empty"]
+    problems = []
+    for item in items:
+        email, _, rest = item.partition(":")
+        local, _, domain = email.strip().partition("@")
+        if not local or not domain or any(c.isspace() for c in email.strip()) or "@" in domain:
+            problems.append(f"principal {email!r} is not an email address")
+        elif not rest.partition(":")[0].strip(" |"):
+            problems.append(f"principal {email!r} has no explicit role")
+    try:
+        parse_principals(spec)
+    except ValueError as e:
+        problems.append(str(e))
+    return problems
 
 
 def parse_api_keys(spec: str) -> dict[str, tuple[str, Grant]]:
