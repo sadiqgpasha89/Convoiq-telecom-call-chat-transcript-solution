@@ -53,7 +53,7 @@ def _fmt(v: Any) -> str:
 
 
 def markdown(report: dict, checks: list[dict], meta: dict) -> str:
-    L = [f"# ConvoIQ evaluation report", "", f"*generated {meta['generated_at']} · models `{meta['models_dir']}` (trained on tau2 **{meta['model_split']}** split) · "
+    L = ["# ConvoIQ evaluation report", "", f"*generated {meta['generated_at']} · models `{meta['models_dir']}` (trained on tau2 **{meta['model_split']}** split) · "
          f"{meta['duration_s']:.0f}s*", ""]
     failed = [c for c in checks if not c["ok"]]
     L += [f"**Gates:** {len(checks) - len(failed)}/{len(checks)} passed" + ("" if not failed else " — FAILED: " + ", ".join(f"{c['suite']}.{c['metric']} ({c['why']})" for c in failed)), ""]

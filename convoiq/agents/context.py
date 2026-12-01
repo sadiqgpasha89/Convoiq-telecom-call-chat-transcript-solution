@@ -17,7 +17,7 @@ async def fetch_context(enr: EnrichedInteraction, deps: AgentDeps) -> dict[str, 
         jobs["bills"] = deps.tools.bills(pid)
     if tower:
         jobs["tower"] = deps.tools.tower_status(tower)
-    res = dict(zip(jobs, await asyncio.gather(*jobs.values(), return_exceptions=True)))
+    res = dict(zip(jobs, await asyncio.gather(*jobs.values(), return_exceptions=True), strict=False))
     ctx: dict[str, Any] = {"refs": [], "errors": [], "tower_id": tower, "authoritative": False}
     for k, r in res.items():
         if isinstance(r, Exception) or not getattr(r, "ok", False):

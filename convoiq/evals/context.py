@@ -71,7 +71,7 @@ class EvalContext:
         if "rem" not in self._cache:
             tr = tau2_split()["train"]
             p = ROOT / "data" / "corpus" / "tau2_telecom_tickets.jsonl.gz"
-            tickets = [json.loads(l) for l in gzip.open(p, "rt")]
+            tickets = [json.loads(line) for line in gzip.open(p, "rt")]
             self._cache["rem"] = remediation_map([t for t in tickets if t["ticket_id"] in tr])
         return self._cache["rem"]
 

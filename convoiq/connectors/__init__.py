@@ -1,2 +1,11 @@
-from .base import (BillingConnector, Connector, ConnectorResult, ConnectorRouter, DryRunConnector, SalesforceConnector,  # noqa: F401
-                   ServiceNowConnector, SimulatedConnector, make_router)
+from .base import (  # noqa: F401
+                   BillingConnector,
+                   Connector,
+                   ConnectorResult,
+                   ConnectorRouter,
+                   DryRunConnector,
+                   SalesforceConnector,
+                   ServiceNowConnector,
+                   SimulatedConnector,
+                   make_router,
+)

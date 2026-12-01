@@ -58,4 +58,4 @@ idempotency key (= `action_id`), then `POST $BROKER/v1/actions/{action_id}/resol
 `GET $GATEWAY/v1/approvals` (role `approver`) lists `PENDING_APPROVAL` actions; `POST /v1/approvals/{action_id}` `{"approve": true|false, "note": "..."}` decides. Unapproved credits above the auto limit never execute; stale approvals are not auto-approved.
 
 ## CI permissions
-The Cloud Build SA needs: `roles/run.admin`, `roles/iam.serviceAccountUser` on the runtime SAs, `roles/artifactregistry.writer`. GitHub Actions (`ci/github-actions-ci.yml`, copied to `.github/workflows/ci.yml`) runs lint, tests, `make infra-check` (generated infra files are current) and `terraform fmt/validate` without credentials.
+The Cloud Build SA needs: `roles/run.admin`, `roles/iam.serviceAccountUser` on the runtime SAs, `roles/artifactregistry.writer`. GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests, the generated-infra drift check, `terraform fmt/validate` and a Docker build without credentials; see README "Continuous integration" for branch protection.

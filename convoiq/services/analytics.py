@@ -6,15 +6,14 @@ Business KPIs are computed from facts, never from LLM text.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import Depends, HTTPException, Query, Request
 
 from convoiq import erasure
 from convoiq.config import Settings, get_settings
-from convoiq.contracts import (Analysis, EnrichedInteraction, EventEnvelope, TOPIC_ACTIONS_RESULT, TOPIC_ANALYZED, TOPIC_ENRICHED,
-                               TOPIC_INCIDENTS)
+from convoiq.contracts import TOPIC_ACTIONS_RESULT, TOPIC_ANALYZED, TOPIC_ENRICHED, TOPIC_INCIDENTS, Analysis, EnrichedInteraction, EventEnvelope
 from convoiq.contracts.events import TOPIC_ERASURE
 from convoiq.logging import get_logger
 from convoiq.platform.auth import Principal, require, require_tenant
@@ -28,7 +27,7 @@ log = get_logger("convoiq.analytics")
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 STAGE_RANK = {"enriched": 1, "analyzed": 2}

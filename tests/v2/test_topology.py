@@ -1,16 +1,13 @@
 """Infra <-> code consistency: Pub/Sub topology, generated Terraform inputs, push paths, publishers."""
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import sys
 from collections import defaultdict
-from pathlib import Path
 
 import pytest
 
-from convoiq.contracts.events import TOPIC_DLQ
 from convoiq.platform import topology
 
 from .conftest import MODELS, ROOT, needs_models
@@ -36,7 +33,7 @@ def test_service_modules_exist_and_expose_create_factory():
     import importlib
     for sid, mod in topology.SERVICE_MODULES.items():
         m = importlib.import_module(f"convoiq.services.{mod}")
-        assert callable(getattr(m, "create")), sid
+        assert callable(m.create), sid
 
 
 @needs_models

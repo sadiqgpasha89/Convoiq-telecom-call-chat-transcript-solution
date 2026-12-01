@@ -1,7 +1,7 @@
 """Output of the agent orchestrator: grounded, auditable, machine-actionable."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import Field
@@ -121,5 +121,5 @@ class Analysis(Contract):
     degraded_reasons: list[str] = Field(default_factory=list)
     value_estimate: dict[str, float] = Field(default_factory=dict)
     versions: dict[str, str] = Field(default_factory=dict)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     latency_ms: float = 0.0

@@ -20,7 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -28,8 +28,16 @@ from pydantic import BaseModel
 from convoiq import erasure
 from convoiq.config import Settings, get_settings
 from convoiq.connectors import ConnectorResult, ConnectorRouter, make_router
-from convoiq.contracts import (ActionRequest, ActionResult, ActionStatus, ActionType, ApprovalDecision, EventEnvelope,
-                               TOPIC_ACTIONS_PROPOSED, TOPIC_ACTIONS_RESULT)
+from convoiq.contracts import (
+    TOPIC_ACTIONS_PROPOSED,
+    TOPIC_ACTIONS_RESULT,
+    ActionRequest,
+    ActionResult,
+    ActionStatus,
+    ActionType,
+    ApprovalDecision,
+    EventEnvelope,
+)
 from convoiq.contracts.events import TOPIC_ERASURE
 from convoiq.guardrails.policy import PolicyContext, evaluate
 from convoiq.logging import get_logger
@@ -73,7 +81,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
         return s.kill_switch or bool(d and d.get("enabled"))
 
     def _now() -> datetime:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
     def _window(entries: list[dict]) -> list[dict]:
         cutoff = (_now() - timedelta(days=ROLLING_DAYS)).isoformat()
@@ -435,7 +443,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
     @app.post("/admin/kill-switch")
     async def set_kill(k: KillSwitch, p: Principal = Depends(require("admin"))):
         require_platform(p)                          # the switch freezes every tenant
-        await st.put("flags", "kill_switch", {"enabled": k.enabled, "reason": k.reason, "by": p.subject, "ts": datetime.now(timezone.utc).isoformat()})
+        await st.put("flags", "kill_switch", {"enabled": k.enabled, "reason": k.reason, "by": p.subject, "ts": datetime.now(UTC).isoformat()})
         log.warning("kill switch changed", enabled=k.enabled, by=p.subject, reason=k.reason)
         return {"enabled": k.enabled}
 

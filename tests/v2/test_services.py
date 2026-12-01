@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 from convoiq.config import Settings
 from convoiq.contracts.events import TOPIC_ACTIONS_PROPOSED, TOPIC_DLQ, TOPIC_RAW
 from convoiq.data.seed import seed_for_conv

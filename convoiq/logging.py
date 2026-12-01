@@ -8,12 +8,12 @@ import sys
 import time
 from typing import Any
 
-_ctx: contextvars.ContextVar[dict[str, Any]] = contextvars.ContextVar("convoiq_log_ctx", default={})
+_ctx: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar("convoiq_log_ctx", default=None)
 _SEVERITY = {"DEBUG": "DEBUG", "INFO": "INFO", "WARNING": "WARNING", "ERROR": "ERROR", "CRITICAL": "CRITICAL"}
 
 
 def bind(**kv: Any) -> None:
-    cur = dict(_ctx.get())
+    cur = dict(_ctx.get() or {})
     cur.update({k: v for k, v in kv.items() if v is not None})
     _ctx.set(cur)
 
@@ -23,7 +23,7 @@ def clear() -> None:
 
 
 def current() -> dict[str, Any]:
-    return dict(_ctx.get())
+    return dict(_ctx.get() or {})
 
 
 class JsonFormatter(logging.Formatter):
@@ -39,7 +39,7 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "time": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(record.created)) + f".{int(record.msecs):03d}Z",
         }
-        ctx = _ctx.get()
+        ctx = _ctx.get() or {}
         entry.update(ctx)
         trace = ctx.get("trace_id")
         if trace and self.project:

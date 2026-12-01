@@ -6,8 +6,18 @@ runner subscribes exactly the same (topic, service) pairs.  Service ids are Clou
 """
 from __future__ import annotations
 
-from convoiq.contracts.events import (TOPIC_ACTIONS_PROPOSED, TOPIC_ACTIONS_RESULT, TOPIC_ANALYZED, TOPIC_DLQ, TOPIC_ENRICHED, TOPIC_ERASURE,
-                                      TOPIC_ERASURE_RESULTS, TOPIC_INCIDENTS, TOPIC_RAW, TOPIC_REDACTED)
+from convoiq.contracts.events import (
+                                      TOPIC_ACTIONS_PROPOSED,
+                                      TOPIC_ACTIONS_RESULT,
+                                      TOPIC_ANALYZED,
+                                      TOPIC_DLQ,
+                                      TOPIC_ENRICHED,
+                                      TOPIC_ERASURE,
+                                      TOPIC_ERASURE_RESULTS,
+                                      TOPIC_INCIDENTS,
+                                      TOPIC_RAW,
+                                      TOPIC_REDACTED,
+)
 
 TOPICS: list[str] = [TOPIC_RAW, TOPIC_REDACTED, TOPIC_ENRICHED, TOPIC_ANALYZED, TOPIC_ACTIONS_PROPOSED, TOPIC_ACTIONS_RESULT, TOPIC_INCIDENTS, TOPIC_DLQ,
                      TOPIC_ERASURE, TOPIC_ERASURE_RESULTS]

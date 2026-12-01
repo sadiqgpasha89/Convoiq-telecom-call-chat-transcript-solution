@@ -28,4 +28,5 @@ line-length = 160
 target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501", "B008", "UP007", "UP045"]
+# UP042: (str, Enum) is kept on purpose - StrEnum changes what str() and format() return for values already on the wire
+ignore = ["E501", "B008", "UP007", "UP045", "UP042"]

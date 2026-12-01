@@ -12,7 +12,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 MIN_REQUESTS = 20          # below this the ratio is statistically meaningless
 MAX_5XX_RATIO = 0.02
@@ -25,7 +25,7 @@ def token() -> str:
 
 
 def counts(project: str, service: str, revision: str, window_s: int) -> dict[str, float]:
-    end = datetime.now(timezone.utc)
+    end = datetime.now(UTC)
     start = end - timedelta(seconds=window_s + 60)
     q = {
         "filter": ('metric.type="run.googleapis.com/request_count" AND resource.type="cloud_run_revision" '

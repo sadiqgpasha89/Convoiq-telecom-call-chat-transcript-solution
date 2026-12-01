@@ -6,15 +6,14 @@ from the warehouse on cold start.  Scale-out would shard by tower id via Pub/Sub
 from __future__ import annotations
 
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 from fastapi import Depends, Request
 
 from convoiq.anomaly import OutageDetector
 from convoiq.config import Settings, get_settings
-from convoiq.contracts import (ActionRequest, ActionType, EnrichedInteraction, EventEnvelope, Severity, TOPIC_ACTIONS_PROPOSED, TOPIC_ENRICHED,
-                               TOPIC_INCIDENTS)
+from convoiq.contracts import TOPIC_ACTIONS_PROPOSED, TOPIC_ENRICHED, TOPIC_INCIDENTS, ActionRequest, ActionType, EnrichedInteraction, EventEnvelope, Severity
 from convoiq.logging import get_logger
 from convoiq.monitor import DriftMonitor
 from convoiq.monitor.drift import new_report_id
@@ -63,7 +62,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
         rows = await wh.query(
             f"SELECT tenant_id, interaction_id, cell_tower_id, region, issue_type, ingested_at FROM {wh.t('interactions_fact')} "
             f"WHERE ingested_at >= {wh.ts('since')} AND cell_tower_id IS NOT NULL ORDER BY ingested_at",
-            {"since": (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()})
+            {"since": (datetime.now(UTC) - timedelta(hours=2)).isoformat()})
         for r in rows:
             ts = r["ingested_at"] if isinstance(r["ingested_at"], datetime) else datetime.fromisoformat(str(r["ingested_at"]))
             det_for(r["tenant_id"]).observe(r["cell_tower_id"], ts, r["issue_type"], r["interaction_id"], r["region"])
@@ -123,7 +122,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
     async def sweep(request: Request, p: Principal = Depends(require("service"))):
         tenant = effective_tenant(p, request)
         scoped = [det_for(tenant)] if tenant else list(detectors.values())
-        closed = [i for d in scoped for i in d.sweep(datetime.now(timezone.utc))]
+        closed = [i for d in scoped for i in d.sweep(datetime.now(UTC))]
         _open.set(n_open())
         return {"closed": [i.incident_id for i in closed], "open": [i.incident_id for d in scoped for i in d.open_incidents()]}
 
@@ -133,7 +132,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
         return [i.as_row(tenant) for i in det_for(tenant).open_incidents()]
 
     async def drift_for(dm: DriftMonitor, tenant: str, hours: int) -> dict:
-        w1 = datetime.now(timezone.utc)
+        w1 = datetime.now(UTC)
         w0 = w1 - timedelta(hours=hours)
         rows = await wh.query(
             f"SELECT issue_type, issue_confidence, sentiment_mean, n_turns, injection_score FROM {wh.t('interactions_fact')} "
@@ -160,7 +159,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
         scoped = effective_tenant(p, request, tenant)
         if scoped is not None:
             return await drift_for(dm, scoped, hours)
-        since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+        since = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
         found = await wh.query(f"SELECT DISTINCT tenant_id FROM {wh.t('interactions_fact')} WHERE ingested_at >= {wh.ts('since')}", {"since": since})
         names = sorted(r["tenant_id"] for r in found) or [DEFAULT_TENANT]
         return {"reports": [await drift_for(dm, name, hours) for name in names]}

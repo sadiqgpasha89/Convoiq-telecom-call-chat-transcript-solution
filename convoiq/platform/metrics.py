@@ -6,7 +6,7 @@ buckets so P95/P99 can be derived for the latency SLOs in docs/SLOs.md.
 from __future__ import annotations
 
 import threading
-from typing import Iterable
+from collections.abc import Iterable
 
 DEFAULT_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30)
 
@@ -69,7 +69,7 @@ class Histogram(_Metric):
         if not d or d[1] == 0:
             return 0.0
         target = q * d[1]
-        for b, c in zip(self.buckets, d[0]):
+        for b, c in zip(self.buckets, d[0], strict=False):
             if c >= target:
                 return b
         return float("inf")
@@ -78,7 +78,7 @@ class Histogram(_Metric):
         out = []
         for k, (counts, n, s) in sorted(self._d.items()):
             lab = dict(k)
-            for b, c in zip(self.buckets, counts):
+            for b, c in zip(self.buckets, counts, strict=False):
                 out.append(f"{self.name}_bucket{_fmt({**lab, 'le': str(b)})} {c}")
             out.append(f"{self.name}_bucket{_fmt({**lab, 'le': '+Inf'})} {n}")
             out.append(f"{self.name}_sum{_fmt(lab)} {s}")

@@ -1,10 +1,14 @@
 name: ci
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]        # "labeled" lets the run-eval label start the eval gate
+  workflow_dispatch:
   push:
     branches: [main]
   schedule:
     - cron: "17 3 * * *"        # nightly: full eval gate against fresh dependency resolution
+permissions:
+  contents: read
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -29,6 +33,14 @@ jobs:
       - if: steps.models.outputs.cache-hit != 'true'
         run: python -m convoiq.training.train_all --split all --out models
       - run: python -m pytest tests/v2
+
+  # one stable status to require in branch protection: red if any mandatory job did not succeed
+  ci-required:
+    if: always()
+    needs: [test, terraform, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"
 
   eval-gate:
     needs: test

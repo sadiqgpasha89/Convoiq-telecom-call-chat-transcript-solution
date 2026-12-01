@@ -1,8 +1,6 @@
 """Agent mesh behaviour: churn fusion + stated-intent floor, quarantine mode, context-seeded diagnosis, hostile-LLM containment."""
 from __future__ import annotations
 
-import pytest
-
 from convoiq.agents.churn import assess_churn
 from convoiq.agents.llm import ScriptedLLM
 from convoiq.agents.tools import InMemoryTelecomTools

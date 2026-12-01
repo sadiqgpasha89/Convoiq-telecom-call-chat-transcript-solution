@@ -1,7 +1,7 @@
 """Orchestrator service: multi-agent analysis of enriched interactions -> insights + *proposed* actions."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -10,9 +10,10 @@ from convoiq import erasure
 from convoiq.agents import AgentDeps, Orchestrator
 from convoiq.agents.tools import HttpTelecomTools, TelecomContext
 from convoiq.config import Settings, get_settings
-from convoiq.contracts import (Analysis, EnrichedInteraction, EventEnvelope, TOPIC_ACTIONS_PROPOSED, TOPIC_ANALYZED, TOPIC_ENRICHED)
+from convoiq.contracts import TOPIC_ACTIONS_PROPOSED, TOPIC_ANALYZED, TOPIC_ENRICHED, Analysis, EnrichedInteraction, EventEnvelope
 from convoiq.contracts.events import TOPIC_ERASURE
-from convoiq.hitl import COLL as HITL_COLL, HitlQueue, review_reasons
+from convoiq.hitl import COLL as HITL_COLL
+from convoiq.hitl import HitlQueue, review_reasons
 from convoiq.logging import get_logger
 from convoiq.models.bundle import ModelBundle
 from convoiq.platform.auth import Principal, require, require_tenant
@@ -46,11 +47,11 @@ def build(settings: Settings | None = None, *, bus=None, store=None, bundle: Mod
     store_ = app.state.store
 
     async def budget_ok() -> bool:
-        d = await store_.get("llm_budget", datetime.now(timezone.utc).strftime("%Y-%m-%d")) or {"usd": 0.0}
+        d = await store_.get("llm_budget", datetime.now(UTC).strftime("%Y-%m-%d")) or {"usd": 0.0}
         return d["usd"] < s.llm_daily_budget_usd
 
     async def on_cost(c: float) -> None:       # soft cap (non-atomic); hard cap = Vertex quota + billing alert
-        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        day = datetime.now(UTC).strftime("%Y-%m-%d")
         d = await store_.get("llm_budget", day) or {"usd": 0.0}
         d["usd"] = d["usd"] + c
         await store_.put("llm_budget", day, d, ttl=3 * 86400)

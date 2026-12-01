@@ -2,10 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import time
-from datetime import datetime, timezone
-
-import pytest
+from datetime import UTC, datetime
 
 from convoiq.data.noise import asr_noise, wer
 from convoiq.data.synth import generate
@@ -30,9 +27,9 @@ def test_noise_changes_text_but_not_the_underlying_conversation():
     clean, noisy = generate(60, seed=9), generate(60, seed=9, noise_rate=0.3)
     assert [c["conv_id"] for c in clean] == [c["conv_id"] for c in noisy]
     assert [c["labels"]["family"] for c in clean] == [c["labels"]["family"] for c in noisy]
-    changed = sum(a["text"] != b["text"] for ca, cb in zip(clean, noisy) for a, b in zip(ca["turns"], cb["turns"]) if a["role"] == "customer")
+    changed = sum(a["text"] != b["text"] for ca, cb in zip(clean, noisy, strict=False) for a, b in zip(ca["turns"], cb["turns"], strict=False) if a["role"] == "customer")
     assert changed > 50
-    for ca, cb in zip(clean, noisy):                         # agent turns are untouched (ASR noise is on the customer's speech)
+    for ca, cb in zip(clean, noisy, strict=False):                         # agent turns are untouched (ASR noise is on the customer's speech)
         assert [t["text"] for t in ca["turns"] if t["role"] == "agent"] == [t["text"] for t in cb["turns"] if t["role"] == "agent"]
 
 
@@ -67,7 +64,7 @@ def test_warehouse_roundtrip_and_dialect_helpers():
     async def main():
         wh = SqliteWarehouse(":memory:")
         row = {c: None for c in schemas.column_names("interactions_fact")}
-        row.update(interaction_id="i-1", tenant_id="default", started_at=datetime(2026, 9, 1, 10, tzinfo=timezone.utc), issue_type="NO_SERVICE")
+        row.update(interaction_id="i-1", tenant_id="default", started_at=datetime(2026, 9, 1, 10, tzinfo=UTC), issue_type="NO_SERVICE")
         assert await wh.insert("interactions_fact", [row]) == 1
         hb, tbl = wh.hour_bucket("started_at"), wh.t("interactions_fact")
         got = await wh.query(f"SELECT interaction_id, {hb} AS h FROM {tbl} WHERE issue_type = {wh.p('it')}",

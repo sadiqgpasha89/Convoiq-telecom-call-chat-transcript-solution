@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -31,7 +32,7 @@ class DriftMetric:
     detail: str = ""
 
     def row(self, tenant_id: str, report_id: str, w0: datetime | None, w1: datetime | None) -> dict:
-        return {"report_id": report_id, "tenant_id": tenant_id, "created_at": datetime.now(timezone.utc), "window_start": w0, "window_end": w1,
+        return {"report_id": report_id, "tenant_id": tenant_id, "created_at": datetime.now(UTC), "window_start": w0, "window_end": w1,
                 "metric": self.metric, "value": round(self.value, 5), "threshold_warn": self.warn, "threshold_alert": self.alert,
                 "status": self.status, "detail": self.detail}
 
@@ -47,7 +48,7 @@ class DriftMonitor:
         self.ref_emb = np.asarray(reference.get("embedding_sample", []), dtype=float)
 
     @classmethod
-    def from_file(cls, path: str | Path | None = None, settings: Settings | None = None) -> "DriftMonitor":
+    def from_file(cls, path: str | Path | None = None, settings: Settings | None = None) -> DriftMonitor:
         s = settings or get_settings()
         p = Path(path or Path(s.models_dir) / "reference_distributions.json")
         return cls(json.loads(p.read_text()), s)

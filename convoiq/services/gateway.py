@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from convoiq.config import Settings, get_settings
-from convoiq.contracts import (Analysis, RawInteraction, RedactedInteraction, TOPIC_RAW, TOPIC_REDACTED)
+from convoiq.contracts import TOPIC_RAW, TOPIC_REDACTED, Analysis, RawInteraction, RedactedInteraction
 from convoiq.logging import get_logger
 from convoiq.platform.auth import TENANT_HEADER, Principal, require, require_tenant
 from convoiq.platform.metrics import REGISTRY

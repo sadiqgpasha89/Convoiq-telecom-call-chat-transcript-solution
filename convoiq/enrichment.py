@@ -6,10 +6,9 @@ models degrade to conservative defaults (issue OTHER, Tier-3) instead of failing
 from __future__ import annotations
 
 import time
-from typing import Any
 
 from convoiq.config import Settings, get_settings
-from convoiq.contracts import (EnrichedInteraction, IssuePrediction, RedactedInteraction, RootCauseHypothesis, Speaker, Tier)
+from convoiq.contracts import EnrichedInteraction, IssuePrediction, RedactedInteraction, RootCauseHypothesis, Speaker, Tier
 from convoiq.data.noise import code_switch_ratio
 from convoiq.logging import get_logger
 from convoiq.models.bundle import ModelBundle
@@ -89,10 +88,14 @@ class Enricher:
         routine = IssueType(issue_type) in ROUTINE_ISSUES if issue_type in IssueType.__members__ else False
         if routine and conf >= self.s.tier2_confidence_threshold:
             blockers = []
-            if sentiment.frustration_index >= 0.4: blockers.append("frustration")
-            if churn.score >= 0.2: blockers.append("churn_signal")
-            if inj_score >= 0.3 or fraud >= 0.3: blockers.append("security_signal")
-            if lang["code_switched"] or (lang["mean_asr_confidence"] or 1.0) < 0.75: blockers.append("language_quality")
+            if sentiment.frustration_index >= 0.4:
+                blockers.append("frustration")
+            if churn.score >= 0.2:
+                blockers.append("churn_signal")
+            if inj_score >= 0.3 or fraud >= 0.3:
+                blockers.append("security_signal")
+            if lang["code_switched"] or (lang["mean_asr_confidence"] or 1.0) < 0.75:
+                blockers.append("language_quality")
             if blockers:
                 reasons.append("routine but " + "+".join(blockers))
             else:

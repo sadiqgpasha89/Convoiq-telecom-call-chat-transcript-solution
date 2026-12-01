@@ -8,7 +8,7 @@ from __future__ import annotations
 import httpx
 
 from convoiq.agents.tools import HttpTelecomTools
-from convoiq.config import Settings, get_settings, set_settings
+from convoiq.config import Settings, set_settings
 from convoiq.connectors import ConnectorRouter, SimulatedConnector
 from convoiq.models.bundle import ModelBundle
 from convoiq.platform.bus import InMemoryBus

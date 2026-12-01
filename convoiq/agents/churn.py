@@ -13,10 +13,10 @@ import math
 from typing import Any
 
 from convoiq.agents.deps import AgentDeps
-from convoiq.logging import get_logger
 from convoiq.contracts import ChurnAssessment, ChurnDriver, EnrichedInteraction
+from convoiq.logging import get_logger
 from convoiq.models.classical import CHURN_DEFAULT_ROW
-from convoiq.value import ASSUMPTIONS, best_offer, clv
+from convoiq.value import best_offer, clv
 
 log = get_logger("convoiq.churn")
 MIN_PROFILE_FIELDS = 4

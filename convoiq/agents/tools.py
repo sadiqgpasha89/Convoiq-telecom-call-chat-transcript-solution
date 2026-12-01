@@ -28,7 +28,7 @@ class ToolResult:
     latency_ms: float = 0.0
 
     @classmethod
-    def fail(cls, err: str, ms: float = 0.0) -> "ToolResult":
+    def fail(cls, err: str, ms: float = 0.0) -> ToolResult:
         return cls(False, {}, err, [], ms)
 
 

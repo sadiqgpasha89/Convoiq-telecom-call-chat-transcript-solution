@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from convoiq.contracts import TraceStep
 from convoiq.logging import get_logger
@@ -55,7 +56,7 @@ class Graph:
             if not ready:
                 raise RuntimeError("cycle or unsatisfied dependency in agent graph")
             outs = await asyncio.gather(*[self._run_node(n, state) for n in ready])
-            for n, (step, ok) in zip(ready, outs):
+            for n, (step, ok) in zip(ready, outs, strict=False):
                 res.trace.append(step)
                 done[n.name] = ok
                 remaining.pop(n.name)
@@ -74,7 +75,7 @@ class Graph:
             if out is not None:
                 state[n.name] = out
             status, detail, ok = "ok", "", True
-        except asyncio.TimeoutError:
+        except TimeoutError:
             status, detail, ok = "timeout", f"exceeded {n.timeout_s}s", False
         except Exception as e:
             log.warning("node failed", node=n.name, error=f"{type(e).__name__}: {e}")

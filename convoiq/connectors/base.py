@@ -153,9 +153,12 @@ def make_router(settings: Settings | None = None, client: httpx.AsyncClient | No
         return ConnectorRouter([DryRunConnector()])
     if s.connector_mode == "real":
         cs: list[Connector] = []
-        if s.servicenow_url: cs.append(ServiceNowConnector(s.servicenow_url, s.servicenow_token, s, client))
-        if s.billing_url: cs.append(BillingConnector(s.billing_url, s.billing_token, s, client))
-        if s.salesforce_url: cs.append(SalesforceConnector(s.salesforce_url, s.salesforce_token, s, client))
+        if s.servicenow_url:
+            cs.append(ServiceNowConnector(s.servicenow_url, s.servicenow_token, s, client))
+        if s.billing_url:
+            cs.append(BillingConnector(s.billing_url, s.billing_token, s, client))
+        if s.salesforce_url:
+            cs.append(SalesforceConnector(s.salesforce_url, s.salesforce_token, s, client))
         return ConnectorRouter(cs)
     token = s.service_api_key if s.auth_mode == "apikey" else ""
     return ConnectorRouter([SimulatedConnector(s.telecom_sim_url, token, s, client)])

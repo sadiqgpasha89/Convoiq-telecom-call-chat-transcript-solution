@@ -1,7 +1,6 @@
 """Per-rule precision / recall of the compliance agent against labelled violations (synthetic), plus false-positive rates on tau2."""
 from __future__ import annotations
 
-import asyncio
 from collections import Counter
 
 from convoiq.agents.compliance import RULES

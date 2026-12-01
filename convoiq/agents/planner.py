@@ -6,13 +6,12 @@ logic runs, mirroring ``guardrails.policy`` so the two cannot diverge silently.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
-import re
 from convoiq.agents.dialogue import is_agent, verification_index
 from convoiq.config import Settings
-from convoiq.contracts import (ActionRequest, ActionType, ChurnAssessment, ComplianceResult, Diagnosis, EnrichedInteraction, Severity,
-                               TrajectoryQA)
+from convoiq.contracts import ActionRequest, ActionType, ChurnAssessment, ComplianceResult, Diagnosis, EnrichedInteraction, Severity, TrajectoryQA
 
 COMMIT_AMT = re.compile(r"\b(?:credit|refund|reimburs|waive)\w*\b[^.!?\n]{0,70}?\$\s?(\d{1,5}(?:\.\d{1,2})?)|\$\s?(\d{1,5}(?:\.\d{1,2})?)[^.!?\n]{0,80}?\b(?:credit|refund)\b", re.I)
 
