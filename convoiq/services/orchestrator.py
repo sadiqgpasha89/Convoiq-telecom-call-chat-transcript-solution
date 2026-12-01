@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from convoiq.agents import AgentDeps, Orchestrator
@@ -13,12 +13,18 @@ from convoiq.contracts import (Analysis, EnrichedInteraction, EventEnvelope, TOP
 from convoiq.hitl import HitlQueue, review_reasons
 from convoiq.logging import get_logger
 from convoiq.models.bundle import ModelBundle
-from convoiq.platform.auth import Principal, require
+from convoiq.platform.auth import Principal, require, require_tenant
 from convoiq.platform.bus import PermanentError
 from convoiq.platform.service import add_push_consumer, create_app
 from convoiq.services.common import Service, TokenProvider, make_event
 
 log = get_logger("convoiq.orchestrator.svc")
+
+
+class Verdict(BaseModel):
+    root_cause_correct: bool | None = None
+    compliance_correct: bool | None = None
+    comment: str = ""
 
 
 class AnalyzeRequest(BaseModel):
@@ -79,29 +85,24 @@ def build(settings: Settings | None = None, *, bus=None, store=None, bundle: Mod
     handler = add_push_consumer(app, "/pubsub/enriched", on_enriched)
 
     @app.post("/v1/analyze", response_model=Analysis)
-    async def analyze(req: AnalyzeRequest, _: Principal = Depends(require("ingest", "service", "analyst"))):
+    async def analyze(req: AnalyzeRequest, request: Request, p: Principal = Depends(require("ingest", "service", "analyst"))):
+        require_tenant(p, request, req.interaction.tenant_id)
         return await run(req.interaction, publish=req.publish)
 
     @app.get("/v1/hitl/pending")
-    async def pending(_: Principal = Depends(require("analyst", "approver"))):
-        return await hitl.pending()
-
-    class Verdict(BaseModel):
-        root_cause_correct: bool | None = None
-        compliance_correct: bool | None = None
-        comment: str = ""
+    async def pending(request: Request, p: Principal = Depends(require("analyst", "approver"))):
+        return await hitl.pending(require_tenant(p, request))
 
     @app.post("/v1/hitl/{review_id}")
-    async def review(review_id: str, v: Verdict, p: Principal = Depends(require("analyst", "approver"))):
-        doc = await hitl.resolve(review_id, p.subject, v.model_dump())
+    async def review(review_id: str, v: Verdict, request: Request, p: Principal = Depends(require("analyst", "approver"))):
+        doc = await hitl.resolve(require_tenant(p, request), review_id, p.subject, v.model_dump())
         if doc is None:
-            from fastapi import HTTPException
             raise HTTPException(404, "review not found or already resolved")
         return doc
 
     @app.get("/v1/hitl/stats")
-    async def stats(_: Principal = Depends(require("analyst", "approver"))):
-        return await hitl.stats()
+    async def stats(request: Request, p: Principal = Depends(require("analyst", "approver"))):
+        return await hitl.stats(require_tenant(p, request))
 
     return Service("orchestrator", app, {TOPIC_ENRICHED: handler}, state={"orch": orch, "run": run, "deps": deps})
 

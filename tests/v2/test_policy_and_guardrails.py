@@ -215,9 +215,10 @@ def test_graph_rejects_unknown_dependency():
 def test_oidc_principal_map_parses_roles_and_defaults_to_service():
     from convoiq.platform.auth import parse_principals
     m = parse_principals("Sa-Pub@p.iam.gserviceaccount.com, partner@x.iam:ingest|analyst ,alice@corp.com:approver,,")
-    assert m["sa-pub@p.iam.gserviceaccount.com"] == frozenset({"service"})
-    assert m["partner@x.iam"] == frozenset({"ingest", "analyst"})
-    assert m["alice@corp.com"] == frozenset({"approver"})
+    assert m["sa-pub@p.iam.gserviceaccount.com"].roles == frozenset({"service"})
+    assert m["partner@x.iam"].roles == frozenset({"ingest", "analyst"})
+    assert m["alice@corp.com"].roles == frozenset({"approver"})
+    assert all(g.tenant is None for g in m.values()), "no tenant is ever assumed"
 
 
 def test_oidc_authentication_maps_verified_email_to_roles(monkeypatch):

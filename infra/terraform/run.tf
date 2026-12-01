@@ -14,11 +14,12 @@ locals {
     telecom-sim   = { cpu = "1", memory = "512Mi", concurrency = 80, timeout = 30 }
   }
 
-  # OIDC principals recognised by the apps: internal service accounts (role "service") + operator-supplied callers with roles
-  internal_principals = join(",", concat(
+  # OIDC principals recognised by the apps: internal service accounts (role "service", all-tenant scope: they carry the tenant of
+  # each request or event) + operator-supplied callers, each bound to a role set and one tenant
+  internal_principals = join(",", [for e in concat(
     [for s in local.services : google_service_account.svc[s].email],
     [google_service_account.pubsub.email, google_service_account.scheduler.email]
-  ))
+  ) : "${e}:service:*"])
   external_principals = join(",", [for e, r in var.api_principals : "${e}:${r}"])
 
   common_env = {

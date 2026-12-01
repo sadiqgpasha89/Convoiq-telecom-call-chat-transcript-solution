@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from convoiq.tenancy import DEFAULT_TENANT, TENANT_PATTERN
+
 from .enums import Channel, Speaker
 
 
@@ -59,7 +61,7 @@ class InteractionMeta(Contract):
 class RawInteraction(Contract):
     schema_version: str = "1.0"
     interaction_id: str = Field(min_length=3, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
-    tenant_id: str = "default"
+    tenant_id: str = Field(default=DEFAULT_TENANT, pattern=TENANT_PATTERN)
     channel: Channel = Channel.CHAT_APP
     turns: list[Turn] = Field(min_length=1, max_length=500)
     meta: InteractionMeta = Field(default_factory=InteractionMeta)
@@ -80,7 +82,7 @@ class RedactionAttestation(Contract):
 class RedactedInteraction(Contract):
     schema_version: str = "1.0"
     interaction_id: str
-    tenant_id: str = "default"
+    tenant_id: str = Field(default=DEFAULT_TENANT, pattern=TENANT_PATTERN)
     channel: Channel = Channel.CHAT_APP
     customer_pseudo_id: str | None = None
     turns: list[Turn]

@@ -228,7 +228,8 @@ def test_gdpr_erasure_removes_vault_tokens_but_keeps_analytics(bundle):
 
 def test_api_key_auth_and_rbac(bundle):
     async def main():
-        s = make_system(bundle, auth_mode="apikey", api_keys="k-ingest:ingest,k-analyst:analyst,k-approver:approver,k-admin:admin,k-svc:service",
+        s = make_system(bundle, auth_mode="apikey", api_keys="k-ingest:ingest:default,k-analyst:analyst:default,k-approver:approver:default,k-admin:admin:*,k-svc:service:*",
+                       
                         service_api_key="k-svc")
         gw = s.client("gateway")
         raw = corpus_to_raw(generate(1, seed=4)[0]).model_dump_json()

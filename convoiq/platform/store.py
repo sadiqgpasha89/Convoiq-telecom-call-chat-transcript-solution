@@ -90,8 +90,9 @@ class SqliteStore:
 
     async def list(self, coll, prefix="", limit=100):
         with self._lock:
-            rows = self._db.execute("SELECT doc FROM kv WHERE coll=? AND k LIKE ? AND (exp IS NULL OR exp>?) ORDER BY k LIMIT ?",
-                                    (coll, prefix + "%", time.time(), limit)).fetchall()
+            # substr, not LIKE: '_' is legal in tenant ids and is a LIKE wildcard
+            rows = self._db.execute("SELECT doc FROM kv WHERE coll=? AND substr(k, 1, ?)=? AND (exp IS NULL OR exp>?) ORDER BY k LIMIT ?",
+                                    (coll, len(prefix), prefix, time.time(), limit)).fetchall()
         return [json.loads(r[0]) for r in rows]
 
 
@@ -144,10 +145,14 @@ class FirestoreStore:
 
     async def list(self, coll, prefix="", limit=100):
         out = []
-        async for snap in self._db.collection(f"{self.prefix}_{coll}").limit(limit).stream():
-            if snap.id.startswith(prefix):
-                d = snap.to_dict() or {}
-                out.append(json.loads(d["_doc"]) if "_doc" in d else d)
+        col = self._db.collection(f"{self.prefix}_{coll}")
+        q = col
+        if prefix:                                   # range over document ids: filter first, then limit
+            start = prefix.replace("/", "%2F")
+            q = col.order_by("__name__").start_at({"__name__": col.document(start)}).end_at({"__name__": col.document(start + "\uf8ff")})
+        async for snap in q.limit(limit).stream():
+            d = snap.to_dict() or {}
+            out.append(json.loads(d["_doc"]) if "_doc" in d else d)
         return out
 
 
