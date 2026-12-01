@@ -22,7 +22,7 @@ def _b(name: str, default: bool) -> bool:
     return default if v is None else v.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _listed(value: str) -> list[str]:
+def csv_list(value: str) -> list[str]:
     """Comma-separated retired keys; "-" is the placeholder Secret Manager holds when there is none."""
     return [x for x in (v.strip() for v in value.split(",")) if x and x != "-"]
 
@@ -86,6 +86,9 @@ class Settings(BaseModel):
 
     # --- connectors (action execution) -----------------------------------------------------------
     connector_mode: str = "simulated"        # simulated | dryrun | real
+    connector_timeout_s: float = 8.0          # one HTTP call to a vendor system
+    certified_connectors: str = ""           # connectors that passed their sandbox certification gate (docs/INTEGRATIONS.md)
+    idempotent_connectors: str = ""          # connectors a sandbox run PROVED apply one Idempotency-Key at most once
     salesforce_url: str = ""
     salesforce_token: str = ""              # injected from Secret Manager
     servicenow_url: str = ""
@@ -173,11 +176,11 @@ class Settings(BaseModel):
     def attestation_keys(self) -> list[str]:
         """Current attestation key first, then retired keys that still verify.  Falls back to the tokenisation key (dev)."""
         cur = self.attestation_key or self.pii_hmac_key
-        return [k for k in [cur, *_listed(self.attestation_key_previous)] if k]
+        return [k for k in [cur, *csv_list(self.attestation_key_previous)] if k]
 
     @property
     def vault_keys(self) -> list[str]:
-        return [k for k in [self.vault_key, *_listed(self.vault_key_previous)] if k]
+        return [k for k in [self.vault_key, *csv_list(self.vault_key_previous)] if k]
 
     def _identity_problems(self) -> list[str]:
         """Trusted OIDC identity configuration: an audience and a well-formed principal -> roles -> tenant map."""

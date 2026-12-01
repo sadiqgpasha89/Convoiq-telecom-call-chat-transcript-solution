@@ -26,8 +26,9 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from convoiq import erasure
-from convoiq.config import Settings, get_settings
-from convoiq.connectors import ConnectorResult, ConnectorRouter, make_router
+from convoiq.config import Settings, csv_list, get_settings
+from convoiq.connectors import ConnectorResult, ConnectorRouter, enablement, make_router
+from convoiq.connectors.enablement import is_enabled
 from convoiq.contracts import (
     TOPIC_ACTIONS_PROPOSED,
     TOPIC_ACTIONS_RESULT,
@@ -61,6 +62,18 @@ class Resolution(BaseModel):
     executed: bool
     external_ref: str | None = None
     note: str
+
+
+class EnableConnector(BaseModel):
+    connector: str
+    action_types: list[ActionType]
+    evidence: str = ""                  # certification run / change ticket the enablement rests on
+
+
+class DisableConnector(BaseModel):
+    connector: str
+    action_types: list[ActionType]
+    reason: str = ""
 
 
 class KillSwitch(BaseModel):
@@ -216,6 +229,9 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
         conn = router.for_action(a.type)
         if conn is None:
             return await finish(ActionStatus.FAILED, "no connector configured for action type")
+        if s.connector_mode == "real" and not await is_enabled(st, a.tenant_id, conn.name, a.type):
+            reason = [f"connector {conn.name} is not enabled for tenant {a.tenant_id} and {a.type.value}"]
+            return await finish(ActionStatus.BLOCKED_BY_POLICY, reason[0], reason)
         if money and not await reserve_credit(a):
             reason = [f"rolling 30d credit cap ${s.credit_hard_limit_usd:.0f} would be exceeded"]
             return await finish(ActionStatus.BLOCKED_BY_POLICY, reason[0], reason)
@@ -439,6 +455,38 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
         if a.type == ActionType.BSS_CREDIT and a.customer_pseudo_id:
             await settle_credit(a, spent=body.executed)
         return res
+
+    def connector_named(name: str):
+        c = next((c for c in router.connectors if c.name == name), None)
+        if c is None:
+            raise HTTPException(404, f"connector {name} is not configured")
+        return c
+
+    @app.post("/v1/connectors/enable")
+    async def connector_enable(body: EnableConnector, request: Request, p: Principal = Depends(require("admin"))):
+        tenant = require_tenant(p, request)
+        problems = await enablement.enable(st, tenant, connector_named(body.connector), body.action_types, s, p.subject, body.evidence)
+        log.warning("connector enablement", connector=body.connector, tenant=tenant, by=p.subject, denied=bool(problems))
+        if problems:
+            raise HTTPException(422, {"enabled": False, "problems": problems})
+        return {"enabled": True, "connector": body.connector, "action_types": [t.value for t in body.action_types]}
+
+    @app.post("/v1/connectors/disable")
+    async def connector_disable(body: DisableConnector, request: Request, p: Principal = Depends(require("admin"))):
+        tenant = require_tenant(p, request)
+        await enablement.disable(st, tenant, body.connector, body.action_types, p.subject, body.reason)
+        log.warning("connector disabled", connector=body.connector, tenant=tenant, by=p.subject)
+        return {"enabled": False}
+
+    @app.get("/v1/connectors")
+    async def connector_status(request: Request, p: Principal = Depends(require("admin", "service"))):
+        tenant = require_tenant(p, request)
+        out = []
+        for c in router.connectors:
+            on = [t.value for t in ActionType if c.supports(t) and await is_enabled(st, tenant, c.name, t)]
+            out.append({"connector": c.name, "mode": s.connector_mode, "certified": c.name in csv_list(s.certified_connectors),
+                        "idempotent": c.idempotent, "enabled_action_types": on})
+        return out
 
     @app.post("/admin/kill-switch")
     async def set_kill(k: KillSwitch, p: Principal = Depends(require("admin"))):
