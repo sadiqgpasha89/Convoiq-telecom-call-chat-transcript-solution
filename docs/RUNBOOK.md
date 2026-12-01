@@ -9,6 +9,16 @@ Variables used below: `ENV=prod`, `P=<gcp project>`, `R=<region>`; resource name
 4. Smoke: `python scripts/demo.py --base $(terraform output -raw gateway_url) --key $(gcloud auth print-identity-token)  # needs the telecom-sim reachable; pass --sim`.
 > None of steps 1–4 were executed in the authoring sandbox. Treat the first dev deploy as a test of the infra code.
 
+## Redaction capacity and vault latency
+Redaction and every vault call run on a thread pool per instance: `CONVOIQ_VAULT_WORKERS` (16) threads, at most
+`CONVOIQ_VAULT_MAX_PENDING` (64) jobs running or queued; beyond that HTTP callers get `503` and Pub/Sub redelivers. Keep the pending
+limit at or above the Cloud Run request concurrency of `redaction` (40). Deadlines: one Firestore call 5 s
+(`CONVOIQ_VAULT_RPC_TIMEOUT_S`), one redaction or re-identification 30 s, one erasure 240 s. A timed-out job may still finish; all
+vault operations are safe to repeat. A redaction makes one write per distinct identifier, sequentially.
+*Expected latency (planning estimate, not measured):* 10-50 ms per Firestore call in-region, so an interaction with 10 identifiers
+adds roughly 0.1-0.5 s. Watch `convoiq_vault_op_seconds`, `convoiq_vault_errors_total{kind}` (`throttled`, `timeout`, `contention`),
+`convoiq_pool_inflight` and `convoiq_pool_rejected_total`.
+
 ## Kill switch (freeze all automated side-effects)
 ```
 curl -X POST $BROKER/admin/kill-switch -H "Authorization: Bearer $(gcloud auth print-identity-token --audiences=$BROKER)" \

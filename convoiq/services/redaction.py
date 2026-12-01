@@ -19,6 +19,7 @@ from convoiq.logging import get_logger
 from convoiq.platform.auth import Principal, effective_tenant, require, require_tenant
 from convoiq.platform.bus import PermanentError
 from convoiq.platform.metrics import REGISTRY
+from convoiq.platform.offload import BoundedPool, PoolBusy, PoolTimeout
 from convoiq.platform.service import add_push_consumer, create_app
 from convoiq.privacy import Redactor, Tokenizer, make_vault
 from convoiq.privacy.redactor import second_pass
@@ -72,6 +73,18 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
         key = s.pii_hmac_key or "local-dev-hmac-key-0123456789"
         redactor = Redactor(Tokenizer(key, key_version=s.pii_key_version), make_vault(s), name_review=s.pii_name_review)
     app.state.redactor = redactor
+    # every call that touches the (synchronous) vault, and the CPU-heavy redaction, runs here and never on the event loop
+    pool = BoundedPool("redaction", s.vault_workers, s.vault_max_pending)
+    app.state.pool = pool
+
+    async def offload(fn, *args, timeout: float | None = None):
+        return await pool.run(fn, *args, timeout=timeout or s.vault_job_timeout_s)
+
+    async def offload_http(fn, *args):
+        try:
+            return await offload(fn, *args)
+        except (PoolBusy, PoolTimeout) as e:
+            raise HTTPException(503, "redaction is overloaded or the vault is slow; retry", headers={"Retry-After": "2"}) from e
 
     async def publish(red: RedactedInteraction) -> None:
         for k, v in red.attestation.counts.items():
@@ -85,7 +98,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
         if await erasure.is_erased(app.state.store, raw.tenant_id, pid, raw.interaction_id, raw.received_at):
             _red.inc(outcome="erased_subject")          # a replay of something that was erased: drop it
             return "erased"
-        red, how = redact_safely(redactor, raw)
+        red, how = await offload(redact_safely, redactor, raw)     # busy / slow raises: Pub/Sub redelivers
         _red.inc(outcome=how)
         if red is None:
             reason = "PII token collision" if how == "token_collision" else "residual PII after second pass"
@@ -108,7 +121,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
     @app.post("/v1/redact", response_model=RedactedInteraction)
     async def redact(raw: RawInteraction, request: Request, p: Principal = Depends(require("ingest", "service"))):
         require_tenant(p, request, raw.tenant_id)
-        red, how = redact_safely(redactor, raw)
+        red, how = await offload_http(redact_safely, redactor, raw)
         _red.inc(outcome=how)
         if red is None:
             raise HTTPException(422, "payload could not be redacted safely")
@@ -120,9 +133,11 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
     async def erase_vault(tenant: str, pid: str, rid: str, attempt: int, requested_at: str) -> None:
         try:
             await erasure.tombstone(st, tenant, pid, requested_at)
-            n = redactor.vault.erase_subject(pid, tenant) if redactor.vault else 0
-            if redactor.vault and redactor.vault.count_subject(pid, tenant):
-                raise RuntimeError("vault entries remain")
+            n = 0
+            if redactor.vault:
+                n = await offload(redactor.vault.erase_subject, pid, tenant, timeout=s.vault_erase_timeout_s)
+                if await offload(redactor.vault.count_subject, pid, tenant):
+                    raise RuntimeError("vault entries remain")
             q = 0
             async for key, doc in st.scan("redaction_quarantine", tkey(tenant, "")):
                 if doc.get("customer_pseudo_id") == pid:
@@ -244,7 +259,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
         if redactor.vault is None:
             raise HTTPException(501, "no vault configured")
         try:
-            val = redactor.vault.get(req.token, p.subject, req.purpose, tenant)
+            val = await offload_http(redactor.vault.get, req.token, p.subject, req.purpose, tenant)
         except LegacyTokenError as e:
             raise HTTPException(409, str(e)) from e
         if val is None:
