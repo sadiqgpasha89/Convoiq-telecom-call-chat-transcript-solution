@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+from collections.abc import Sequence
 
 from convoiq.privacy.detectors import DIGIT_WORDS
 from convoiq.tenancy import DEFAULT_TENANT, is_tenant_id
@@ -43,10 +44,19 @@ def normalise(typ: str, value: str) -> str:
 
 
 class Tokenizer:
-    def __init__(self, key: bytes | str, token_len: int = MIN_TOKEN_HEX, key_version: int = 1, allow_weak_tokens: bool = False):
-        """``allow_weak_tokens`` exists only so tests can force collisions with a very short token."""
+    def __init__(self, key: bytes | str, token_len: int = MIN_TOKEN_HEX, key_version: int = 1, allow_weak_tokens: bool = False,
+                 attestation_keys: Sequence[bytes | str] | None = None):
+        """``allow_weak_tokens`` exists only so tests can force collisions with a very short token.
+
+        ``attestation_keys`` are the keys for redaction attestations, current first.  The first one signs; all of them verify,
+        so a rotation can overlap: add the new key first, switch signers, then drop the old key once in-flight payloads are
+        gone.  Without it the root key is used (local development).
+        """
         if isinstance(key, str):
             key = key.encode()
+        self._attest = tuple(k.encode() if isinstance(k, str) else k for k in (attestation_keys or ()) if k)
+        if any(len(k) < 16 for k in self._attest):
+            raise ValueError("attestation key must be at least 16 bytes")
         if len(key) < 16:
             raise ValueError("tokenisation key must be at least 16 bytes")
         if not (MIN_TOKEN_HEX <= token_len <= 64 or (allow_weak_tokens and 1 <= token_len <= 64)):
@@ -69,7 +79,7 @@ class Tokenizer:
         if not is_tenant_id(tenant):
             raise ValueError("invalid tenant id")
         derived = hmac.new(self._key, f"tenant|{tenant}".encode(), hashlib.sha256).digest()
-        return Tokenizer(derived, self.n, self.key_version, self.allow_weak)
+        return Tokenizer(derived, self.n, self.key_version, self.allow_weak, attestation_keys=self._attest)
 
     def normalise(self, typ: str, value: str) -> str:
         return normalise(typ, value)
@@ -84,8 +94,16 @@ class Tokenizer:
         norm = re.sub(r"\D", "", value)[-10:] or value.strip().lower()
         return hmac.new(self._key, f"{namespace}|{norm}".encode(), hashlib.sha256).hexdigest()[:20]
 
+    def _sig(self, key: bytes, content_sha256: str, interaction_id: str) -> str:
+        return hmac.new(key, f"attest|{interaction_id}|{content_sha256}".encode(), hashlib.sha256).hexdigest()
+
     def sign(self, content_sha256: str, interaction_id: str) -> str:
-        return hmac.new(self._key, f"attest|{interaction_id}|{content_sha256}".encode(), hashlib.sha256).hexdigest()
+        return self._sig((self._attest or (self._key,))[0], content_sha256, interaction_id)
 
     def verify(self, content_sha256: str, interaction_id: str, signature: str | None) -> bool:
-        return bool(signature) and hmac.compare_digest(self.sign(content_sha256, interaction_id), signature or "")
+        if not signature:
+            return False
+        ok = False
+        for k in self._attest or (self._key,):       # no early exit: the time taken does not reveal which key matched
+            ok |= hmac.compare_digest(self._sig(k, content_sha256, interaction_id), signature)
+        return ok

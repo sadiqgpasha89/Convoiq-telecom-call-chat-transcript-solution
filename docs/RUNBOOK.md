@@ -3,7 +3,7 @@
 Variables used below: `ENV=prod`, `P=<gcp project>`, `R=<region>`; resource names are `${ENV}-convoiq-<service>` and topics/subscriptions are prefixed `${ENV}-`.
 
 ## First deploy
-1. `cd infra/terraform && terraform init -backend-config=...` (state bucket: private, versioned, CMEK; it will hold generated secrets – see KNOWN_LIMITS).
+1. `cd infra/terraform && terraform init -backend-config=...` (state bucket: private, versioned, CMEK). Create the key versions out of Terraform with `scripts/provision_secrets.py init` – see [SECRETS.md](SECRETS.md).
 2. `terraform apply -var-file=envs/dev.tfvars -target=google_project_service.apis` (enable APIs), then a full `apply`.
 3. `gcloud builds submit --config cloudbuild.yaml` (builds the image – models are trained inside the build from the committed corpus – and runs `scripts/release.sh`: deploy consumers first, canary at 10 %, `scripts/canary_check.py`, promote or roll back).
 4. Smoke: `python scripts/demo.py --base $(terraform output -raw gateway_url) --key $(gcloud auth print-identity-token)  # needs the telecom-sim reachable; pass --sim`.

@@ -22,6 +22,11 @@ def _b(name: str, default: bool) -> bool:
     return default if v is None else v.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _listed(value: str) -> list[str]:
+    """Comma-separated retired keys; "-" is the placeholder Secret Manager holds when there is none."""
+    return [x for x in (v.strip() for v in value.split(",")) if x and x != "-"]
+
+
 class Settings(BaseModel):
     env: str = "local"                       # local | test | dev | staging | prod
     service_name: str = "convoiq"
@@ -64,7 +69,9 @@ class Settings(BaseModel):
     vault_job_timeout_s: float = 30.0         # redact / re-identify one request
     vault_erase_timeout_s: float = 240.0      # erase one subject
     vault_key: str = ""                      # Fernet key for the token vault (edge only)
+    vault_key_previous: str = ""             # comma-separated retired vault keys: decrypt only, during a rotation
     attestation_key: str = ""                # edge->cloud HMAC for redaction attestation
+    attestation_key_previous: str = ""       # comma-separated retired attestation keys: verify only, during a rotation
     require_attestation: bool = False
     cloud_redaction_enabled: bool = True     # gateway accepts raw payloads and redacts in-zone
 
@@ -150,11 +157,27 @@ class Settings(BaseModel):
         if self.is_prod:
             if not self.pii_hmac_key:
                 problems.append("pii_hmac_key must be set in prod")
+            if not self.attestation_key:
+                problems.append("attestation_key must be set in prod")
+            elif self.attestation_key == self.pii_hmac_key:
+                problems.append("attestation_key must differ from pii_hmac_key")
+            if self.vault_key and self.vault_key in {self.pii_hmac_key, self.attestation_key}:
+                problems.append("vault_key must differ from the other keys")
             if self.bus_backend == "memory":
                 problems.append("bus_backend=memory is not allowed in prod")
             if self.store_backend in {"memory", "sqlite"}:
                 problems.append("store_backend must be firestore in prod")
         return problems
+
+    @property
+    def attestation_keys(self) -> list[str]:
+        """Current attestation key first, then retired keys that still verify.  Falls back to the tokenisation key (dev)."""
+        cur = self.attestation_key or self.pii_hmac_key
+        return [k for k in [cur, *_listed(self.attestation_key_previous)] if k]
+
+    @property
+    def vault_keys(self) -> list[str]:
+        return [k for k in [self.vault_key, *_listed(self.vault_key_previous)] if k]
 
     def _identity_problems(self) -> list[str]:
         """Trusted OIDC identity configuration: an audience and a well-formed principal -> roles -> tenant map."""

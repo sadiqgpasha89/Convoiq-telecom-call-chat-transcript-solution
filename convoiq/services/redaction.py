@@ -22,6 +22,7 @@ from convoiq.platform.metrics import REGISTRY
 from convoiq.platform.offload import BoundedPool, PoolBusy, PoolTimeout
 from convoiq.platform.service import add_push_consumer, create_app
 from convoiq.privacy import Redactor, Tokenizer, make_vault
+from convoiq.privacy.keyguard import check_pii_key
 from convoiq.privacy.redactor import second_pass
 from convoiq.privacy.vault import LegacyTokenError, TokenCollisionError
 from convoiq.services.common import Service, make_event
@@ -68,10 +69,14 @@ def redact_safely(redactor: Redactor, raw: RawInteraction) -> tuple[RedactedInte
 
 def build(settings: Settings | None = None, *, bus=None, store=None, redactor: Redactor | None = None) -> Service:
     s = settings or get_settings()
-    app = create_app("redaction", "PII redaction, tokenisation and subject erasure", s, bus=bus, store=store)
+    async def guard_key(application) -> None:
+        if not s.is_local:       # local runs use throw-away keys and stores
+            await check_pii_key(application.state.store, s.pii_hmac_key, s.pii_key_version)
+
+    app = create_app("redaction", "PII redaction, tokenisation and subject erasure", s, bus=bus, store=store, on_startup=guard_key)
     if redactor is None:
         key = s.pii_hmac_key or "local-dev-hmac-key-0123456789"
-        redactor = Redactor(Tokenizer(key, key_version=s.pii_key_version), make_vault(s), name_review=s.pii_name_review)
+        redactor = Redactor(Tokenizer(key, key_version=s.pii_key_version, attestation_keys=s.attestation_keys), make_vault(s), name_review=s.pii_name_review)
     app.state.redactor = redactor
     # every call that touches the (synchronous) vault, and the CPU-heavy redaction, runs here and never on the event loop
     pool = BoundedPool("redaction", s.vault_workers, s.vault_max_pending)

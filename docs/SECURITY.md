@@ -15,13 +15,13 @@
 * **Prompt injection** – customer text is untrusted: scored by a classifier + regex; high score → `SAFE_MODE` (only note/escalate actions); retrieved KB text and tool outputs are treated as data; the LLM can only choose from a closed hypothesis set and its summary is dropped unless claims resolve to evidence.
 * **Action safety** – deterministic policy in the broker (identity verified, limits, rolling 30-day cap, quarantine, kill switch, evidence required); deterministic idempotent action ids; append-only audit in BigQuery.
 * **Supply chain** – pinned requirements, non-root (`USER 10001`) `python:slim` runtime image built multi-stage, `.dockerignore` keeps data/secrets out, CI runs tests before build.
-* **Secrets** – Secret Manager, mounted as env via Cloud Run secret refs; no secrets in images or the repository (`.env.example` has placeholders only).
+* **Secrets** – Secret Manager, mounted as env via Cloud Run secret refs; no secrets in images, the repository or Terraform state (values are created by `scripts/provision_secrets.py`; lifecycle in [SECRETS.md](SECRETS.md)). The vault key is mounted only into `redaction`.
 
 ## PII tokens
 `<PII_TYPE_V2K<key version>_<32 hex>>`: 128 bits of HMAC-SHA256 over format version, type and canonical value, under a per-tenant key.
 * **Collisions** – a vault write whose token already holds another type, value or tenant is refused, counted (`convoiq_vault_token_collisions_total`), audited, and the interaction is withheld. A value shared by several subjects is one entry linked to each of them; it is deleted when its last subject is erased.
 * **Linkability trade-off** – the same value gives the same token across channels and calls of one tenant. That enables repeat-contact analytics and also means whoever holds redacted data can see that two records mention the same value. Tenants cannot be joined.
-* **Rotation** – set a new `CONVOIQ_PII_HMAC_KEY` and raise `CONVOIQ_PII_KEY_VERSION` together. Old tokens stay resolvable until erased and never equal new ones, so history and new traffic do not join. Customer pseudonyms derive from the same key and **do change** on rotation (30-day credit ledger, repeat-contact joins); plan for it.
+* **Rotation** – attestation and vault keys rotate with an overlap (see [SECRETS.md](SECRETS.md)). For the tokenisation key, set a new `CONVOIQ_PII_HMAC_KEY` and raise `CONVOIQ_PII_KEY_VERSION` together. Old tokens stay resolvable until erased and never equal new ones, so history and new traffic do not join. Customer pseudonyms derive from the same key and **do change** on rotation (30-day credit ledger, repeat-contact joins); plan for it.
 * **Version-1 tokens** (6 hex) remain recognised in historical text. They are not migrated (the raw value is needed to re-token) and re-identification refuses them with `409`, because a collision there silently kept the first value. Erasure still deletes them.
 
 ## Tenant isolation
