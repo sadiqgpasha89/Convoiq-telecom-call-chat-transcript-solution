@@ -1,8 +1,8 @@
 """Deterministic pseudonymisation tokens (HMAC-SHA256) - the "format-preserving token" of the spec.
 
-``<PII_CARD_A94F21>`` is a *keyed* hash of the normalised value: the same card/phone always maps
-to the same token (so repeat contacts and cross-channel sessions can be joined downstream) but the
-value cannot be recovered or brute-forced without the key, which never leaves the sovereign zone.
+``<PII_CARD_V2K1_...>`` is a *keyed* 128-bit hash of the normalised value: the same card/phone always maps to the same token
+under one key and tenant (so repeat contacts and cross-channel sessions can be joined downstream) but the value cannot be
+recovered or brute-forced without the key, which never leaves the sovereign zone.  The format is defined in ``convoiq.tokens``.
 """
 from __future__ import annotations
 
@@ -10,50 +10,74 @@ import hashlib
 import hmac
 import re
 
+from convoiq.privacy.detectors import DIGIT_WORDS
 from convoiq.tenancy import DEFAULT_TENANT, is_tenant_id
+from convoiq.tokens import MIN_TOKEN_HEX, TOKEN_FORMAT, TOKEN_RE  # noqa: F401  (TOKEN_RE is re-exported)
+
+_DIGIT_WORD = re.compile(r"\b(" + "|".join(DIGIT_WORDS) + r")\b", re.I)
+
+
+def _digits(value: str) -> str:
+    """Digits of a typed or spoken number ("four zero eight" -> "408"); text without any digit stays itself."""
+    spoken = _DIGIT_WORD.sub(lambda m: DIGIT_WORDS[m.group(1).lower()], value)
+    return re.sub(r"\D", "", spoken) or value.strip().lower()
+
 
 _NORMALISERS = {
-    "PHONE": lambda v: re.sub(r"\D", "", v)[-10:],
-    "CARD": lambda v: re.sub(r"\D", "", v),
-    "SSN": lambda v: re.sub(r"\D", "", v),
-    "IMEI": lambda v: re.sub(r"\D", "", v),
-    "ACCOUNT": lambda v: re.sub(r"\D", "", v),
-    "PIN": lambda v: re.sub(r"\D", "", v),
-    "CVV": lambda v: re.sub(r"\D", "", v),
+    "PHONE": lambda v: _digits(v)[-10:],
+    "CARD": _digits,
+    "SSN": _digits,
+    "IMEI": _digits,
+    "ACCOUNT": _digits,
+    "PIN": _digits,
+    "CVV": _digits,
     "EMAIL": lambda v: v.strip().lower(),
     "NAME": lambda v: re.sub(r"\s+", " ", v.strip().lower()),
     "ADDRESS": lambda v: re.sub(r"[\s,.]+", " ", v.strip().lower()),
 }
-TOKEN_RE = re.compile(r"<PII_[A-Z0-9]+_[0-9A-F]{6,}>")
+
+
+def normalise(typ: str, value: str) -> str:
+    """Canonical form of a value: two spellings with the same canonical form are the same identifier."""
+    return _NORMALISERS.get(typ, lambda v: v.strip().lower())(value)
 
 
 class Tokenizer:
-    def __init__(self, key: bytes | str, token_len: int = 6):
+    def __init__(self, key: bytes | str, token_len: int = MIN_TOKEN_HEX, key_version: int = 1, allow_weak_tokens: bool = False):
+        """``allow_weak_tokens`` exists only so tests can force collisions with a very short token."""
         if isinstance(key, str):
             key = key.encode()
         if len(key) < 16:
             raise ValueError("tokenisation key must be at least 16 bytes")
+        if not (MIN_TOKEN_HEX <= token_len <= 64 or (allow_weak_tokens and 1 <= token_len <= 64)):
+            raise ValueError(f"token_len must be between {MIN_TOKEN_HEX} and 64 hex characters")
+        if not 1 <= key_version <= 999999:
+            raise ValueError("key_version must be between 1 and 999999")
         self._key = key
         self.n = token_len
+        self.key_version = key_version
+        self.allow_weak = allow_weak_tokens
 
     def for_tenant(self, tenant: str) -> Tokenizer:
         """Tokeniser whose tokens and pseudonyms are private to one tenant: the same value in two tenants cannot be joined.
 
-        The default tenant keeps the root key, so existing tokens and pseudonyms stay valid.  Attestation signatures always
-        use the root key (``sign`` / ``verify`` on the root instance).
+        The default tenant keeps the root key, so existing pseudonyms stay valid.  Attestation signatures always use the
+        root key (``sign`` / ``verify`` on the root instance).
         """
         if tenant == DEFAULT_TENANT:
             return self
         if not is_tenant_id(tenant):
             raise ValueError("invalid tenant id")
-        return Tokenizer(hmac.new(self._key, f"tenant|{tenant}".encode(), hashlib.sha256).digest(), self.n)
+        derived = hmac.new(self._key, f"tenant|{tenant}".encode(), hashlib.sha256).digest()
+        return Tokenizer(derived, self.n, self.key_version, self.allow_weak)
 
     def normalise(self, typ: str, value: str) -> str:
-        return _NORMALISERS.get(typ, lambda v: v.strip().lower())(value)
+        return normalise(typ, value)
 
     def token(self, typ: str, value: str) -> str:
-        digest = hmac.new(self._key, f"{typ}|{self.normalise(typ, value)}".encode(), hashlib.sha256).hexdigest()
-        return f"<PII_{typ}_{digest[: self.n].upper()}>"
+        msg = f"v{TOKEN_FORMAT}|{typ}|{normalise(typ, value)}".encode()
+        digest = hmac.new(self._key, msg, hashlib.sha256).hexdigest()
+        return f"<PII_{typ}_V{TOKEN_FORMAT}K{self.key_version}_{digest[: self.n].upper()}>"
 
     def pseudo_id(self, value: str, namespace: str = "cust") -> str:
         """Stable pseudonymous customer id from an MSISDN / customer number."""

@@ -13,6 +13,7 @@ DIGIT_TYPES = {"PHONE", "CARD", "SSN", "PIN", "CVV"}
 
 
 def _leaked(value: str, typ: str, text: str) -> bool:
+    text = TOKEN_RE.sub(" <token> ", text)      # a token's hex digits are keyed hash output, not the customer's digits
     if value in text:
         return True
     if typ in DIGIT_TYPES:

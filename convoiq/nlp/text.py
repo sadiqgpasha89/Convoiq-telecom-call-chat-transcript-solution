@@ -5,9 +5,10 @@ import re
 from typing import Iterable
 
 from convoiq.contracts import Speaker, Turn
+from convoiq.tokens import TOKEN_RE
 
 _WS = re.compile(r"\s+")
-_TOKEN_RE = re.compile(r"<PII_[A-Z0-9]+_[0-9A-F]+>")
+_TOKEN_RE = TOKEN_RE
 
 
 def norm(text: str) -> str:
