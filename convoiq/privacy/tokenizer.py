@@ -10,6 +10,8 @@ import hashlib
 import hmac
 import re
 
+from convoiq.tenancy import DEFAULT_TENANT, is_tenant_id
+
 _NORMALISERS = {
     "PHONE": lambda v: re.sub(r"\D", "", v)[-10:],
     "CARD": lambda v: re.sub(r"\D", "", v),
@@ -33,6 +35,18 @@ class Tokenizer:
             raise ValueError("tokenisation key must be at least 16 bytes")
         self._key = key
         self.n = token_len
+
+    def for_tenant(self, tenant: str) -> Tokenizer:
+        """Tokeniser whose tokens and pseudonyms are private to one tenant: the same value in two tenants cannot be joined.
+
+        The default tenant keeps the root key, so existing tokens and pseudonyms stay valid.  Attestation signatures always
+        use the root key (``sign`` / ``verify`` on the root instance).
+        """
+        if tenant == DEFAULT_TENANT:
+            return self
+        if not is_tenant_id(tenant):
+            raise ValueError("invalid tenant id")
+        return Tokenizer(hmac.new(self._key, f"tenant|{tenant}".encode(), hashlib.sha256).digest(), self.n)
 
     def normalise(self, typ: str, value: str) -> str:
         return _NORMALISERS.get(typ, lambda v: v.strip().lower())(value)

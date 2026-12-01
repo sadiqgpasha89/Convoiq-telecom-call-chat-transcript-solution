@@ -43,10 +43,16 @@ variable "api_principals" {
   type        = map(string)
   default     = {}
   description = <<-EOT
-    External callers of the gateway: email => "role|role". Roles: ingest, analyst, approver, admin.
-    e.g. { "partner-ingest@acme.iam.gserviceaccount.com" = "ingest", "alice@corp.com" = "analyst|approver" }
+    External callers of the gateway: email => "role|role:tenant". Roles: ingest, analyst, approver, admin.
+    Every caller must name its tenant; "*" (all tenants) is accepted for admin only.
+    e.g. { "partner-ingest@acme.iam.gserviceaccount.com" = "ingest:acme", "alice@corp.com" = "analyst|approver:acme" }
     Each also receives roles/run.invoker on the gateway (Cloud Run IAM is the first gate, the app RBAC the second).
   EOT
+  validation {
+    condition = alltrue([for v in values(var.api_principals) :
+    can(regex("^[a-z|]+:[A-Za-z0-9_.-]{1,64}$", v)) || can(regex("^admin:\\*$", v))])
+    error_message = "Each api_principals value must be \"role|role:tenant\" (or \"admin:*\")."
+  }
 }
 variable "gateway_public" {
   type        = bool

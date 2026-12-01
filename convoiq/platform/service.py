@@ -19,11 +19,12 @@ from convoiq import logging as clog
 from convoiq.config import Settings, get_settings
 from convoiq.contracts import EventEnvelope
 from convoiq.logging import get_logger
-from convoiq.platform.auth import Authenticator, Principal, require
+from convoiq.platform.auth import Authenticator, Principal, effective_tenant, require, require_tenant
 from convoiq.platform.bus import EventBus, PermanentError, decode_push, dead_letter, make_bus
 from convoiq.platform.metrics import REGISTRY
 from convoiq.platform.resilience import TokenBucket
 from convoiq.platform.store import Idempotency, Store, make_store
+from convoiq.tenancy import is_tenant_id
 
 log = get_logger("convoiq.service")
 _req_dur = REGISTRY.histogram("convoiq_http_request_duration_seconds", "HTTP latency", ["service", "method", "route", "status"])
@@ -138,13 +139,16 @@ def wrap_consumer(service: str, handler: Handler, bus: EventBus, store: Store, s
     idem = Idempotency(store, scope or service)
 
     async def _wrapped(ev: EventEnvelope) -> None:
-        key = f"{service}:{ev.event_id}"
+        tenant = ev.payload.get("tenant_id")
+        key = f"{service}:{tenant}:{ev.event_id}"           # one tenant cannot suppress another's event by reusing its id
         if not await idem.first_time(key):
             _evt_total.inc(service=service, type=ev.type, outcome="duplicate")
             return
-        clog.bind(event_id=ev.event_id, trace_id=ev.trace_id)
+        clog.bind(event_id=ev.event_id, trace_id=ev.trace_id, tenant=tenant)
         t0 = time.perf_counter()
         try:
+            if not is_tenant_id(tenant):      # never fall back to a default tenant for an event that does not name one
+                raise PermanentError("event has no valid tenant_id")
             await handler(ev)
             _evt_total.inc(service=service, type=ev.type, outcome="ok")
         except PermanentError as e:
@@ -166,12 +170,17 @@ def add_push_consumer(app: FastAPI, path: str, handler: Handler) -> Handler:
     wrapped = wrap_consumer(app.state.service, handler, app.state.bus, app.state.store)
 
     @app.post(path, status_code=204, include_in_schema=False)
-    async def _push(request: Request, _: Principal = Depends(require("service"))):
+    async def _push(request: Request, p: Principal = Depends(require("service"))):
         try:
             ev = decode_push(await request.json())
         except PermanentError as e:
             log.error("malformed push", error=str(e))
             return Response(status_code=204)      # ack: nothing a retry can fix
+        tenant = ev.payload.get("tenant_id")
+        if is_tenant_id(tenant):
+            require_tenant(p, requested=tenant)    # a tenant-bound push identity may only deliver its own tenant's events
+        else:
+            effective_tenant(p)                    # still refuse unbound identities; the wrapper below dead-letters the event
         await wrapped(ev)                          # exceptions -> 500 -> Pub/Sub redelivers / DLQ
         return Response(status_code=204)
 

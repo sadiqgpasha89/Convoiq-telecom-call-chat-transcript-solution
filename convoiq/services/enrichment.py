@@ -1,7 +1,7 @@
 """Enrichment service: verifies the redaction attestation, then runs the classical-ML/NLP stack (CPU only, no LLM)."""
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from convoiq.config import Settings, get_settings
@@ -9,7 +9,7 @@ from convoiq.contracts import (EnrichedInteraction, EventEnvelope, RedactedInter
 from convoiq.enrichment import Enricher
 from convoiq.logging import get_logger
 from convoiq.models.bundle import ModelBundle
-from convoiq.platform.auth import Principal, require
+from convoiq.platform.auth import Principal, require, require_tenant
 from convoiq.platform.bus import PermanentError
 from convoiq.platform.metrics import REGISTRY
 from convoiq.platform.service import add_push_consumer, create_app
@@ -58,7 +58,8 @@ def build(settings: Settings | None = None, *, bus=None, store=None, bundle: Mod
     handler = add_push_consumer(app, "/pubsub/redacted", on_redacted)
 
     @app.post("/v1/enrich", response_model=EnrichedInteraction)
-    async def enrich(req: EnrichRequest, _: Principal = Depends(require("ingest", "service"))):
+    async def enrich(req: EnrichRequest, request: Request, p: Principal = Depends(require("ingest", "service"))):
+        require_tenant(p, request, req.interaction.tenant_id)
         try:
             check(req.interaction)
         except PermanentError as e:

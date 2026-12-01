@@ -8,19 +8,20 @@ Deployable in the sovereign/edge zone (OpenStack/GKE-on-prem) with identical cod
 """
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from convoiq.config import Settings, get_settings
 from convoiq.contracts import (EventEnvelope, RawInteraction, RedactedInteraction, TOPIC_RAW, TOPIC_REDACTED)
 from convoiq.logging import get_logger
-from convoiq.platform.auth import Principal, require
+from convoiq.platform.auth import Principal, require, require_tenant
 from convoiq.platform.bus import PermanentError
 from convoiq.platform.metrics import REGISTRY
 from convoiq.platform.service import add_push_consumer, create_app
 from convoiq.privacy import Redactor, Tokenizer, make_vault
 from convoiq.privacy.redactor import second_pass
 from convoiq.services.common import Service, make_event
+from convoiq.tenancy import tkey
 
 log = get_logger("convoiq.redaction")
 _red = REGISTRY.counter("convoiq_redaction_total", "redacted interactions", ["outcome"])
@@ -65,7 +66,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
         red, how = redact_safely(redactor, raw)
         _red.inc(outcome=how)
         if red is None:
-            await app.state.store.put("redaction_quarantine", raw.interaction_id,
+            await app.state.store.put("redaction_quarantine", tkey(raw.tenant_id, raw.interaction_id),
                                       {"interaction_id": raw.interaction_id, "tenant_id": raw.tenant_id, "reason": "residual PII after second pass"}, ttl=30 * 86400)
             raise PermanentError("residual PII after second pass; payload withheld")
         await publish(red)
@@ -81,7 +82,8 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
     handler = add_push_consumer(app, "/pubsub/raw", on_raw)
 
     @app.post("/v1/redact", response_model=RedactedInteraction)
-    async def redact(raw: RawInteraction, _: Principal = Depends(require("ingest", "service"))):
+    async def redact(raw: RawInteraction, request: Request, p: Principal = Depends(require("ingest", "service"))):
+        require_tenant(p, request, raw.tenant_id)
         red, how = redact_safely(redactor, raw)
         _red.inc(outcome=how)
         if red is None:
@@ -89,19 +91,21 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
         return red
 
     @app.post("/v1/erase")
-    async def erase(req: EraseRequest, p: Principal = Depends(require("admin"))):
-        pid = req.pseudo_id or (redactor.tok.pseudo_id(req.msisdn) if req.msisdn else None)
+    async def erase(req: EraseRequest, request: Request, p: Principal = Depends(require("admin"))):
+        tenant = require_tenant(p, request)
+        pid = req.pseudo_id or (redactor.tok.for_tenant(tenant).pseudo_id(req.msisdn) if req.msisdn else None)
         if not pid:
             raise HTTPException(422, "msisdn or pseudo_id required")
-        n = redactor.vault.erase_subject(pid) if redactor.vault else 0
+        n = redactor.vault.erase_subject(pid, tenant) if redactor.vault else 0
         log.warning("subject erased", subject=pid[:8], tokens=n, by=p.subject)
         return {"pseudo_id": pid, "tokens_erased": n}
 
     @app.post("/v1/reidentify")
-    async def reidentify(req: ReidRequest, p: Principal = Depends(require("admin"))):
+    async def reidentify(req: ReidRequest, request: Request, p: Principal = Depends(require("admin"))):
+        tenant = require_tenant(p, request)
         if redactor.vault is None:
             raise HTTPException(501, "no vault configured")
-        val = redactor.vault.get(req.token, p.subject, req.purpose)
+        val = redactor.vault.get(req.token, p.subject, req.purpose, tenant)
         if val is None:
             raise HTTPException(404, "token not found (erased or unknown)")
         return {"value": val}

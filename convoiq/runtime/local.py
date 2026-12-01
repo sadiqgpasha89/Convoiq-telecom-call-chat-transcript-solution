@@ -34,7 +34,7 @@ class LocalSystem:
         self.sim = telecom_sim.build(s, store=MemoryStore())
         sim_client = self._client(self.sim)
         tools = HttpTelecomTools(s.telecom_sim_url, s, client=sim_client)
-        router = connector_router or ConnectorRouter([SimulatedConnector(s.telecom_sim_url, "", s, sim_client)])
+        router = connector_router or ConnectorRouter([SimulatedConnector(s.telecom_sim_url, s.service_api_key, s, sim_client)])
 
         self.redaction = redaction.build(s, bus=self.bus, store=MemoryStore(), redactor=self.redactor)
         self.enrichment = enrichment.build(s, bus=self.bus, store=MemoryStore(), bundle=self.bundle)

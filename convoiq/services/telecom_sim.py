@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from convoiq.config import Settings, get_settings
-from convoiq.platform.auth import Principal, require
+from convoiq.platform.auth import Principal, require, require_platform
 from convoiq.platform.service import create_app
 from convoiq.services.common import Service
 from convoiq.telecom_sim.backend import SimBackend, SimError
@@ -41,7 +41,14 @@ def build(settings: Settings | None = None, *, bus=None, store=None) -> Service:
     def wrap(e: SimError):
         raise HTTPException(e.status, str(e))
 
-    R = Depends(require("service", "ingest", "analyst"))
+    def platform(*roles: str):
+        """The simulator holds every tenant's records without a tenant column, so only platform identities may use it."""
+        def dep(p: Principal = Depends(require(*roles))) -> Principal:
+            require_platform(p)
+            return p
+        return Depends(dep)
+
+    R = platform("service")
 
     @app.get("/bss/customers/{pid}")
     async def customer(pid: str, _=R):
@@ -68,42 +75,42 @@ def build(settings: Settings | None = None, *, bus=None, store=None) -> Service:
         return request.headers.get("idempotency-key")
 
     @app.post("/bss/customers/{pid}/credits", status_code=201)
-    async def credit(pid: str, body: dict, request: Request, _=Depends(require("service"))):
+    async def credit(pid: str, body: dict, request: Request, _=platform("service")):
         try:
             return await sim.credit(pid, body, idem(request))
         except SimError as e:
             wrap(e)
 
     @app.post("/bss/customers/{pid}/offers", status_code=201)
-    async def offer(pid: str, body: dict, request: Request, _=Depends(require("service"))):
+    async def offer(pid: str, body: dict, request: Request, _=platform("service")):
         try:
             return await sim.offer(pid, body, idem(request))
         except SimError as e:
             wrap(e)
 
     @app.post("/oss/tickets", status_code=201)
-    async def ticket(body: dict, request: Request, _=Depends(require("service"))):
+    async def ticket(body: dict, request: Request, _=platform("service")):
         try:
             return await sim.ticket(body, idem(request))
         except SimError as e:
             wrap(e)
 
     @app.post("/crm/cases/{iid}/notes", status_code=201)
-    async def note(iid: str, body: dict, request: Request, _=Depends(require("service"))):
+    async def note(iid: str, body: dict, request: Request, _=platform("service")):
         try:
             return await sim.note(iid, body, idem(request))
         except SimError as e:
             wrap(e)
 
     @app.post("/escalations", status_code=201)
-    async def escalation(body: dict, request: Request, _=Depends(require("service"))):
+    async def escalation(body: dict, request: Request, _=platform("service")):
         try:
             return await sim.escalation(body, idem(request))
         except SimError as e:
             wrap(e)
 
     @app.post("/callbacks", status_code=201)
-    async def callback(body: dict, request: Request, _=Depends(require("service"))):
+    async def callback(body: dict, request: Request, _=platform("service")):
         try:
             return await sim.callback(body, idem(request))
         except SimError as e:
@@ -111,19 +118,19 @@ def build(settings: Settings | None = None, *, bus=None, store=None) -> Service:
 
     # ---- admin: seeding + chaos + inspection -------------------------------------------------------------------------
     @app.post("/admin/seed/customer", status_code=204)
-    async def seed_customer(b: SeedCustomer, _=Depends(require("admin"))):
+    async def seed_customer(b: SeedCustomer, _=platform("admin")):
         await sim.seed_customer(b.pseudo_id, b.profile, b.bills)
 
     @app.post("/admin/seed/tower", status_code=204)
-    async def seed_tower(b: SeedTower, _=Depends(require("admin"))):
+    async def seed_tower(b: SeedTower, _=platform("admin")):
         await sim.seed_tower(b.tower_id, b.status)
 
     @app.post("/admin/chaos", status_code=204)
-    async def chaos(c: Chaos, _=Depends(require("admin"))):
+    async def chaos(c: Chaos, _=platform("admin")):
         sim.set_chaos(c.latency_ms, c.error_rate, c.seed)
 
     @app.get("/admin/records/{coll}")
-    async def records(coll: str, _=Depends(require("admin", "analyst"))):
+    async def records(coll: str, _=platform("admin")):
         if coll not in {"sim_credit", "sim_offer", "sim_ticket", "sim_note", "sim_escalation", "sim_callback"}:
             raise HTTPException(404, "unknown collection")
         return await sim.list(coll)

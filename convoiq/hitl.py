@@ -11,6 +11,7 @@ from typing import Any
 
 from convoiq.contracts import Analysis
 from convoiq.platform.store import Store
+from convoiq.tenancy import tkey
 
 COLL = "hitl"
 
@@ -49,22 +50,25 @@ class HitlQueue:
                "snapshot": {"summary": a.summary, "issue_type": a.issue_type, "root_cause": a.diagnosis.primary_tag if a.diagnosis else None,
                             "violations": [v.rule_id for v in (a.compliance.violations if a.compliance else [])],
                             "actions": [x.type.value for x in a.proposed_actions]}}
-        await self.store.put_if_absent(COLL, rid, doc)
+        await self.store.put_if_absent(COLL, tkey(a.tenant_id, rid), doc)
         return rid
 
-    async def pending(self, limit: int = 50) -> list[dict]:
-        return [d for d in await self.store.list(COLL, limit=500) if d.get("status") == "PENDING"][:limit]
+    async def _docs(self, tenant: str, limit: int) -> list[dict]:
+        return await self.store.list(COLL, prefix=tkey(tenant, ""), limit=limit)
 
-    async def resolve(self, review_id: str, reviewer: str, verdict: dict[str, Any]) -> dict | None:
-        doc = await self.store.get(COLL, review_id)
+    async def pending(self, tenant: str, limit: int = 50) -> list[dict]:
+        return [d for d in await self._docs(tenant, 500) if d.get("status") == "PENDING"][:limit]
+
+    async def resolve(self, tenant: str, review_id: str, reviewer: str, verdict: dict[str, Any]) -> dict | None:
+        doc = await self.store.get(COLL, tkey(tenant, review_id))
         if doc is None or doc["status"] != "PENDING":
             return None
         doc.update(status="REVIEWED", reviewer=reviewer, verdict=verdict, reviewed_at=datetime.now(timezone.utc).isoformat())
-        await self.store.put(COLL, review_id, doc)
+        await self.store.put(COLL, tkey(tenant, review_id), doc)
         return doc
 
-    async def stats(self) -> dict[str, Any]:
-        docs = await self.store.list(COLL, limit=2000)
+    async def stats(self, tenant: str) -> dict[str, Any]:
+        docs = await self._docs(tenant, 2000)
         rev = [d for d in docs if d["status"] == "REVIEWED"]
         agree = [d for d in rev if d["verdict"] and "root_cause_correct" in d["verdict"]]
         return {"pending": sum(d["status"] == "PENDING" for d in docs), "reviewed": len(rev),
