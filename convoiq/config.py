@@ -81,6 +81,7 @@ class Settings(BaseModel):
     billing_url: str = ""
     billing_token: str = ""
     kill_switch: bool = False                # freeze all automated actions (also togglable at runtime via /admin/kill-switch)
+    action_lease_s: float = 120.0            # an execution claim older than this is abandoned; keep above the slowest connector call
     hitl_sample_rate: float = 0.02           # share of normal analyses routed to human QA review
 
     # --- assets -----------------------------------------------------------------------------

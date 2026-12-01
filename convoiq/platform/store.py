@@ -10,9 +10,13 @@ import json
 import sqlite3
 import threading
 import time
-from typing import Any, AsyncIterator, Protocol
+from typing import Any, AsyncIterator, Callable, Protocol
 
 from convoiq.config import Settings, get_settings
+
+
+# fn(current document or None) -> (document to write, or None to leave it, result).  Must be pure: a backend may call it again.
+Mutator = Callable[[dict | None], tuple[dict | None, Any]]
 
 
 class Store(Protocol):
@@ -22,6 +26,7 @@ class Store(Protocol):
     async def delete(self, coll: str, key: str) -> None: ...
     async def list(self, coll: str, prefix: str = "", limit: int = 100) -> list[dict]: ...
     def scan(self, coll: str, prefix: str = "") -> AsyncIterator[tuple[str, dict]]: ...       # every match, in bounded pages
+    async def update(self, coll: str, key: str, fn: Mutator, ttl: float | None = None) -> Any: ...   # atomic read-modify-write
 
 
 class MemoryStore:
@@ -49,7 +54,16 @@ class MemoryStore:
             return True
 
     async def delete(self, coll, key):
-        self._d.pop((coll, key), None)
+        with self._lock:
+            self._d.pop((coll, key), None)
+
+    async def update(self, coll, key, fn, ttl=None):
+        with self._lock:
+            e = self._d.get((coll, key))
+            new, result = fn(json.loads(json.dumps(e[0])) if e and self._alive(e) else None)
+            if new is not None:
+                self._d[(coll, key)] = (json.loads(json.dumps(new, default=str)), time.time() + ttl if ttl else None)
+            return result
 
     async def list(self, coll, prefix="", limit=100):
         out = [v[0] for (c, k), v in sorted(self._d.items()) if c == coll and k.startswith(prefix) and self._alive(v)]
@@ -94,6 +108,21 @@ class SqliteStore:
         with self._lock:
             self._db.execute("DELETE FROM kv WHERE coll=? AND k=?", (coll, key))
             self._db.commit()
+
+    async def update(self, coll, key, fn, ttl=None):
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")          # write lock first: also excludes other processes sharing the file
+            try:
+                r = self._db.execute("SELECT doc,exp FROM kv WHERE coll=? AND k=?", (coll, key)).fetchone()
+                new, result = fn(json.loads(r[0]) if r and (r[1] is None or r[1] > time.time()) else None)
+                if new is not None:
+                    self._db.execute("INSERT OR REPLACE INTO kv VALUES(?,?,?,?)",
+                                     (coll, key, json.dumps(new, default=str), time.time() + ttl if ttl else None))
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
+            return result
 
     async def list(self, coll, prefix="", limit=100):
         with self._lock:
@@ -161,6 +190,25 @@ class FirestoreStore:
 
     async def delete(self, coll, key):
         await self._ref(coll, key).delete()
+
+    async def update(self, coll, key, fn, ttl=None):
+        ref = self._ref(coll, key)
+
+        @self._fs.async_transactional
+        async def run(tx):
+            snap = await ref.get(transaction=tx)
+            cur = None
+            if snap.exists:
+                d = snap.to_dict() or {}
+                exp = d.pop("_expires_at", None)
+                if not (exp and exp.timestamp() < time.time()):
+                    cur = json.loads(d["_doc"]) if "_doc" in d else d
+            new, result = fn(cur)
+            if new is not None:
+                tx.set(ref, self._payload(new, ttl))
+            return result
+
+        return await run(self._db.transaction())
 
     async def list(self, coll, prefix="", limit=100):
         out = []

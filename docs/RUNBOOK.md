@@ -37,6 +37,13 @@ Alert: *dead-letter backlog* (undelivered messages > 0 for 10 min).
 ## Releasing a new model or code version
 `make train-eval && make eval` must pass all gates in `evals/thresholds.yaml`; commit; Cloud Build runs tests, builds, deploys with a 10 % canary and `scripts/canary_check.py` (error rate, p95 latency, health); automatic rollback on failure.
 
+## Action stuck or `NEEDS_REVIEW`
+`/v1/reconcile` (Cloud Scheduler) retries `DEFERRED` actions and recovers execution claims whose lease (`CONVOIQ_ACTION_LEASE_S`, 120 s)
+expired. It repeats an abandoned call only on a connector marked `idempotent` (simulator, dry run). Otherwise, and when a credit (or any call on a
+connector not marked idempotent) is still failing after the last attempt, the action becomes `NEEDS_REVIEW`: look it up in the external system by the
+idempotency key (= `action_id`), then `POST $BROKER/v1/actions/{action_id}/resolve` `{"executed": true|false, "external_ref": "...", "note": "..."}`
+(admin). Reserved credit stays counted against the customer's cap until resolved.
+
 ## Approvals backlog
 `GET $GATEWAY/v1/approvals` (role `approver`) lists `PENDING_APPROVAL` actions; `POST /v1/approvals/{action_id}` `{"approve": true|false, "note": "..."}` decides. Unapproved credits above the auto limit never execute; stale approvals are not auto-approved.
 
