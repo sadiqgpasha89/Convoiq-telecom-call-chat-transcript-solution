@@ -41,7 +41,7 @@
 | Replay / duplicate events | Idempotency keys; deterministic action ids | – |
 | Compromised internal service | Per-service SAs, least-privilege IAM, broker policy re-check | Lateral movement within `service` role |
 | Insider re-identification | admin-only, audited | Needs periodic audit review |
-| Name leakage (free-text names without cues) | Second strict pass, known-name lists | Lower recall than structured PII (KNOWN_LIMITS) |
+| Name leakage (free-text names without cues) | Statistical name model, cues, known names, quarantine of unjudgeable text | Still leaks (NAME_DETECTION_REPORT.md) |
 
 ## Compliance notes
 Designed to support GDPR (erasure, minimisation, residency pin), PCI-DSS scope reduction (PAN/CVV never leave the raw zone), and call-recording notice monitoring (compliance rule R4 flags voice calls without a recording notice; R4 has no labelled ground truth, see KNOWN_LIMITS). This repository is **not** a compliance certification; run a DPIA and penetration test before production use.

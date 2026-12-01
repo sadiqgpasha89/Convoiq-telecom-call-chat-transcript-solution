@@ -1,6 +1,6 @@
 # ConvoIQ evaluation report
 
-*generated 2026-12-01 17:16:56Z · models `models_eval` (trained on tau2 **train** split) · 178s*
+*generated 2026-12-01 17:57:58Z · models `models_eval` (trained on tau2 **train** split) · 257s*
 
 **Gates:** 76/79 passed — FAILED: agents.synth_action_RETENTION_OFFER_precision (0.7733 < min 0.8), anomaly.detection_delay_minutes_max (35.81 > max 30), drift.clean_false_alarm (1.0 != 0)
 
@@ -14,7 +14,7 @@
 | `recall_overall` | 1.0000 | ✅ {"min": 0.995} |
 | `conversation_leakage_rate` | 0.0000 | ✅ {"max": 0.0} |
 | `decoy_preservation` | 1.0000 | ✅ {"min": 0.8} |
-| `extra_tokens_per_conversation` | 0.0000 |  |
+| `extra_tokens_per_conversation` | 0.0050 |  |
 | `residual_after_first_pass_rate` | 0.2333 |  |
 | `residual_after_second_pass_rate` | 0.0000 | ✅ {"max": 0.0} |
 | `recall_ADDRESS` | 1.0000 |  |
@@ -26,10 +26,10 @@
 | `recall_PHONE` | 1.0000 | ✅ {"min": 0.99} |
 | `recall_PIN` | 1.0000 | ✅ {"min": 0.99} |
 | `recall_SSN` | 1.0000 | ✅ {"min": 0.99} |
-| `noisy_recall_overall` | 0.9987 | ✅ {"min": 0.99} |
-| `noisy_conversation_leakage_rate` | 0.0033 | ✅ {"max": 0.005} |
-| `tau2_redactions_per_conversation` | 15.9300 |  |
-| `tau2_redaction_types` | {"PHONE": 2823, "NAME": 779, "DOB": 313, "EMAIL": 315, "ADDRESS": 313, "IMEI": 233, "PIN": 3} |  |
+| `noisy_recall_overall` | 1.0000 | ✅ {"min": 0.99} |
+| `noisy_conversation_leakage_rate` | 0.0000 | ✅ {"max": 0.005} |
+| `tau2_redactions_per_conversation` | 17.1167 |  |
+| `tau2_redaction_types` | {"PHONE": 2823, "NAME": 1135, "DOB": 313, "EMAIL": 315, "ADDRESS": 313, "IMEI": 233, "PIN": 3} |  |
 
 ## Model quality
 
@@ -126,12 +126,12 @@
 
 | metric | value | gate |
 |---|---|---|
-| `tau2_rootcause_top1_in_gold` | 0.9333 | ✅ {"min": 0.88} |
+| `tau2_rootcause_top1_in_gold` | 0.9344 | ✅ {"min": 0.88} |
 | `tau2_rootcause_any_hit` | 0.9917 |  |
-| `tau2_rootcause_set_f1_at_0.5` | 0.7170 |  |
-| `tau2_fix_selection_precision` | 0.4325 |  |
-| `tau2_fix_selection_recall` | 0.6744 |  |
-| `tau2_fix_selection_f1` | 0.4691 | ✅ {"min": 0.38} |
+| `tau2_rootcause_set_f1_at_0.5` | 0.7166 |  |
+| `tau2_fix_selection_precision` | 0.4289 |  |
+| `tau2_fix_selection_recall` | 0.6645 |  |
+| `tau2_fix_selection_f1` | 0.4643 | ✅ {"min": 0.38} |
 | `tau2_human_agent_trajectory_efficiency_ratio_mean` | 0.1943 |  |
 | `tau2_qa_policy_flag_rate` | 0.1896 |  |
 | `tau2_faithfulness_mean` | 1.0000 | ✅ {"min": 0.99} |
@@ -210,7 +210,7 @@
 | `mix_shift__issue_mix_jsd` | 0.5754 |  |
 | `mix_shift__sentiment_ks` | 0.1671 |  |
 | `mix_shift__conversation_length_psi` | 2.3803 |  |
-| `mix_shift__embedding_mmd_ratio` | 22.6418 |  |
+| `mix_shift__embedding_mmd_ratio` | 22.6422 |  |
 | `mix_shift__low_confidence_share` | 0.0000 |  |
 | `mix_shift__injection_attempt_rate` | 0.1167 |  |
 | `asr_noise_0.35_alerts` | ["conversation_length_psi", "embedding_mmd_ratio", "injection_attempt_rate", "issue_mix_psi"] |  |
@@ -219,11 +219,11 @@
 | `asr_noise_0.35_recommendation` | RETRAIN_CANDIDATE |  |
 | `asr_noise_0.35__issue_mix_psi` | 1.3713 |  |
 | `asr_noise_0.35__issue_mix_jsd` | 0.1295 |  |
-| `asr_noise_0.35__sentiment_ks` | 0.2229 |  |
+| `asr_noise_0.35__sentiment_ks` | 0.2095 |  |
 | `asr_noise_0.35__conversation_length_psi` | 2.1510 |  |
-| `asr_noise_0.35__embedding_mmd_ratio` | 17.1771 |  |
+| `asr_noise_0.35__embedding_mmd_ratio` | 17.1642 |  |
 | `asr_noise_0.35__low_confidence_share` | 0.0000 |  |
-| `asr_noise_0.35__injection_attempt_rate` | 0.0933 |  |
+| `asr_noise_0.35__injection_attempt_rate` | 0.0900 |  |
 | `clean_false_alarm` | 1.0000 | ❌ 1.0 != 0 |
 | `mix_shift_detected` | 1.0000 | ✅ {"equals": 1} |
 | `asr_shift_detected` | 1.0000 | ✅ {"equals": 1} |
@@ -268,23 +268,23 @@
 | metric | value | gate |
 |---|---|---|
 | `n` | 260 |  |
-| `throughput_conv_per_s_single_thread` | 29.3382 | ✅ {"min": 3} |
-| `redaction_p50_ms` | 1.7310 |  |
-| `redaction_p95_ms` | 22.4539 |  |
-| `enrichment_p50_ms` | 10.9532 |  |
-| `enrichment_p95_ms` | 46.3974 |  |
-| `orchestrator_p50_ms` | 14.4621 |  |
-| `orchestrator_p95_ms` | 17.4258 |  |
-| `end_to_end_p95_ms` | 76.9479 | ✅ {"max": 1000} |
+| `throughput_conv_per_s_single_thread` | 22.3171 | ✅ {"min": 3} |
+| `redaction_p50_ms` | 4.7237 |  |
+| `redaction_p95_ms` | 72.1867 |  |
+| `enrichment_p50_ms` | 10.5237 |  |
+| `enrichment_p95_ms` | 45.8877 |  |
+| `orchestrator_p50_ms` | 14.5967 |  |
+| `orchestrator_p95_ms` | 18.3651 |  |
+| `end_to_end_p95_ms` | 124.9690 | ✅ {"max": 1000} |
 
 ## Business value (expected)
 
 | metric | value | gate |
 |---|---|---|
 | `cohort_size` | 500 |  |
-| `revenue_at_risk_usd_high_medium_churn` | 81,494 |  |
+| `revenue_at_risk_usd_high_medium_churn` | 81,496 |  |
 | `retention_offers_proposed` | 57 |  |
-| `retention_expected_value_usd` | 17,664 |  |
+| `retention_expected_value_usd` | 17,665 |  |
 | `unauthorized_credit_flagged_usd` | 2,140 |  |
 | `credits_proposed_usd` | 9,494 |  |
 | `assumptions` | {"gross_margin": 0.55, "max_lifetime_months": 36, "monthly_hazard": {"Month-to-month": 0.035, "One year": 0.012, "Two year": 0.006}, "def... |  |

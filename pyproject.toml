@@ -15,6 +15,9 @@ dependencies = { file = ["requirements.txt"] }
 [tool.setuptools.packages.find]
 include = ["convoiq*"]
 
+[tool.setuptools.package-data]
+"convoiq.privacy" = ["name_model.json", "name_lexicon.txt.gz", "NOTICE.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests/v2"]
 addopts = "-q"

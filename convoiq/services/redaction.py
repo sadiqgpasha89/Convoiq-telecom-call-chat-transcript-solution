@@ -70,7 +70,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
     app = create_app("redaction", "PII redaction, tokenisation and subject erasure", s, bus=bus, store=store)
     if redactor is None:
         key = s.pii_hmac_key or "local-dev-hmac-key-0123456789"
-        redactor = Redactor(Tokenizer(key, key_version=s.pii_key_version), make_vault(s))
+        redactor = Redactor(Tokenizer(key, key_version=s.pii_key_version), make_vault(s), name_review=s.pii_name_review)
     app.state.redactor = redactor
 
     async def publish(red: RedactedInteraction) -> None:

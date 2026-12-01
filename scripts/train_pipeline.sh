@@ -26,6 +26,8 @@ if [[ "${1:-}" == "--refresh-data" ]]; then
     cp "$work/churn.csv" data/reference/telco_customer_churn.csv
 fi
 
+echo "== name-detection model -> convoiq/privacy/"
+"$PY" scripts/train_name_model.py
 echo "== production models (all data) -> models/"
 "$PY" -m convoiq.training.train_all --split all --out models
 echo "== tests"
