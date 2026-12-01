@@ -100,7 +100,7 @@ bypassing. Add `eval-gate` to the required checks only once all gates pass.
 
 ## Honest caveats (short list)
 1. tau2 data is **LLM-simulated**; synthetic suites are **template-derived** — both overstate real-world accuracy.
-2. Terraform / Docker / Cloud Build / release scripts / compose stack: **not executed**. Real Salesforce, ServiceNow, billing, Vertex and Anthropic adapters: **not exercised live**.
+2. Terraform plan/apply, Cloud Build, release scripts and the compose stack: **not executed** (CI runs `terraform validate` and builds the image; see [docs/PREPROD_VALIDATION.md](docs/PREPROD_VALIDATION.md)). Real Salesforce, ServiceNow, billing, Vertex and Anthropic adapters: **not exercised live**.
 3. Compliance rules R4, R5, R7, R8, R9, R10 have no ground-truth labels anywhere; they are covered by mutation tests only.
 4. Outage monitor is single-instance; tenant isolation is logical; Firestore vault latency is unmeasured; key material is created outside Terraform ([docs/SECRETS.md](docs/SECRETS.md)) and has not been exercised in a real project.
 5. No audio path (ASR, diarisation); no shadow deployment or automated retraining promotion.
