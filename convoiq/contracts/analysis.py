@@ -30,6 +30,7 @@ class Violation(Contract):
     turn_ids: list[int] = Field(default_factory=list)
     explanation: str = ""
     systemic: bool = False          # platform/process fault rather than CSR misconduct (non-punitive eval)
+    validated: bool = True          # False: the rule has no independently labelled evaluation data yet (docs/BENCHMARK.md)
     evidence: list[Evidence] = Field(default_factory=list)
 
 
@@ -37,6 +38,7 @@ class ComplianceResult(Contract):
     score: float = Field(ge=0, le=1)
     violations: list[Violation] = Field(default_factory=list)
     rules_checked: list[str] = Field(default_factory=list)
+    unvalidated_rules: list[str] = Field(default_factory=list)   # checked, but not yet validated on labelled real data
 
 
 class Hypothesis(Contract):

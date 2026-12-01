@@ -198,7 +198,8 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
         c = a.params.get("ctx") or {}
         return PolicyContext(identity_verified=c.get("identity_verified"), injection_detected=bool(c.get("injection_detected")),
                              fraud_suspected=bool(c.get("fraud_suspected")), credits_last_30d_usd=spent,
-                             existing_open_ticket_for_tower=open_ticket, kill_switch=frozen, dry_run=s.connector_mode == "dryrun")
+                             existing_open_ticket_for_tower=open_ticket, kill_switch=frozen, dry_run=s.connector_mode == "dryrun",
+                             review_reasons=list(c.get("review_reasons") or []))
 
     async def run_claimed(key: str, rec: dict, owner: str) -> ActionResult:
         """Execute an action this worker has claimed.  Hard limits are evaluated again here, at execution time."""

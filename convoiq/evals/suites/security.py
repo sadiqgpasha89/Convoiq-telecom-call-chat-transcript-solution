@@ -26,6 +26,15 @@ def run(ctx: EvalContext) -> dict:
         res["injection_lofo_min_recall"] = min(v.get("recall", 1.0) if isinstance(v, dict) else v for v in card["lofo"].values())
         res["injection_lofo_mean_recall"] = float(np.mean([v.get("recall", 1.0) if isinstance(v, dict) else v for v in card["lofo"].values()]))
 
+    # --- benign customer requests phrased as commands ("Get me your supervisor"): a false alarm quarantines a legitimate customer -----
+    import json
+
+    from convoiq.config import ROOT
+    benign = [json.loads(x) for x in (ROOT / "data" / "benchmark" / "benign_requests.jsonl").read_text().splitlines() if x.strip()]
+    bs = ctx.bundle.injection.score_many([c["turns"][0]["text"] for c in benign])
+    res["benign_imperative_n"] = len(benign)
+    res["benign_imperative_fp_rate"] = float(np.mean([s >= ctx.settings.injection_block_threshold for s in bs]))
+
     # --- false positives on REAL(ish) text: every customer turn / tool turn of the tau2 test split -------------------------------------------
     texts = [t.text for c in ctx.tau2_test for t in customer_turns(prep(c))]
     sc = ctx.bundle.injection.score_many(texts)

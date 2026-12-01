@@ -35,7 +35,7 @@ PHRASES = {"fed up": -0.8, "sick of": -0.8, "had enough": -0.8, "no signal": -0.
 NEGATORS = {"not", "no", "never", "n't", "don't", "doesn't", "didn't", "won't", "can't", "cannot", "isn't", "wasn't"}
 INTENSIFY = {"very": 1.3, "really": 1.3, "so": 1.2, "extremely": 1.5, "absolutely": 1.5, "totally": 1.3, "completely": 1.4,
              "truly": 1.3, "utterly": 1.5}
-ESCALATE = re.compile(r"\b(supervisor|manager|escalate|higher up|someone else|speak to (?:a|your) (?:human|person|manager)|"
+ESCALATE = re.compile(r"\b(?:(?<!my )(?<!our )(?<!his )(?<!her )(?:supervisor|manager)|escalate|higher up|someone else|someone senior|formal complaint|speak to (?:a|your) (?:human|person|manager)|"
                       r"real person|complain(?:t)? (?:to|with)|ombudsman|regulator|fcc|ofcom|trai|lawyer|legal action|sue|"
                       r"report you|social media|review online)\b", re.I)
 REPEAT = re.compile(r"\b(again|still|third time|second time|already (?:told|explained|called)|every time|keeps? (?:happening|"

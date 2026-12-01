@@ -1,0 +1,26 @@
+# Promotion gate for automated, high-impact actions on REAL telecom conversations (docs/BENCHMARK.md).
+#
+# Every value is null on purpose: minimum precision / recall / calibration / fairness are for the domain owners, risk and compliance to
+# agree, and this repository has no real labelled data to derive them from.  A null threshold can never pass, so until each one is
+# filled in AND a benchmark report meets it, `scripts/benchmark_gate.py` refuses, no report id is issued, and in prod the policy engine
+# keeps credits, retention offers and fraud escalations in human approval.
+min_labelled_conversations: null     # size of the held-out test split
+min_agreement_kappa: null            # every label used for gating needs at least this inter-annotator kappa
+fairness:
+  max_recall_gap: null               # largest recall difference between reported subgroups (language / channel / product / region)
+actions:                             # per automated action type
+  BSS_CREDIT:       {min_precision: null, max_false_action_rate: null, max_ece: null}
+  RETENTION_OFFER:  {min_precision: null, max_false_action_rate: null, max_ece: null}
+  ESCALATE_FRAUD:   {min_precision: null, max_false_action_rate: null, max_ece: null}
+  OSS_TICKET:       {min_precision: null, max_false_action_rate: null, max_ece: null}
+compliance:                          # per rule, from independently labelled conversations
+  R1:  {min_precision: null, min_recall: null}
+  R2:  {min_precision: null, min_recall: null}
+  R3:  {min_precision: null, min_recall: null}
+  R4:  {min_precision: null, min_recall: null}
+  R5:  {min_precision: null, min_recall: null}
+  R6:  {min_precision: null, min_recall: null}
+  R7:  {min_precision: null, min_recall: null}
+  R8:  {min_precision: null, min_recall: null}
+  R9:  {min_precision: null, min_recall: null}
+  R10: {min_precision: null, min_recall: null}

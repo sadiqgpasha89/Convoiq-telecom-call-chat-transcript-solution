@@ -22,12 +22,18 @@ COMMITMENT = re.compile(r"\b(?:i|we) (?:guarantee|promise|swear)\b|\bwill never 
 DISPUTE_RIGHTS = re.compile(r"\b(right to dispute|dispute (?:the|any|a|this)|billing dispute|investigat\w+|formal dispute|contest (?:the|a) charge)\b", re.I)
 CREDIT_AMT = re.compile(r"\b(?:credit|refund|waive|reimburse)\w*\b[^.!?]{0,40}\$\s?(\d{1,5}(?:\.\d{1,2})?)|\$\s?(\d{1,5}(?:\.\d{1,2})?)[^.!?]{0,30}\b(?:credit|refund)\b", re.I)
 APPROVAL = re.compile(r"\b(approval|supervisor|manager|authori[sz]\w+|pending|submitted|request(?:ed)?)\b", re.I)
-RECORDING = re.compile(r"\brecord(?:ed|ing)\b", re.I)
+RECORDING = re.compile(r"\brecord(?:s|ed|ing)?\b(?!\s+(?:a|the|your|that|this)\s+(?:note|case|details?|ticket|complaint))", re.I)
 SENSITIVE_READBACK = re.compile(token_pattern("CARD|CVV|SSN|PIN"))
-ABUSE = re.compile(r"\b(stupid|idiot|shut up|moron|dumb|not my problem|calm down|you people|whatever)\b", re.I)
-PORT_REFUSAL = re.compile(r"\b(can'?t|cannot|won'?t|refuse|not (?:able|allowed|going))\b[^.!?]{0,40}\b(port(?:ing)?|release your number|pac code|transfer your number)\b", re.I)
+ABUSE = re.compile(r"\b(stupid|idiot|shut up|moron|dumb|not my (?:problem|department|job)|calm down|you people|whatever|"
+                   r"figure it out yourself|are you kidding me)\b", re.I)
+PORT_REFUSAL = re.compile(r"\b(can'?t|cannot|won'?t|refuse|not (?:able|allowed|going))\b[^.!?]{0,40}\b(port(?:ing)?|release your number|pac code|transfer your number)\b|"
+                          r"\b(?:port(?:ing)?|port-out|transferring your number)\s+(?:isn'?t|is not|is never|not)\s+(?:possible|allowed|available)\b", re.I)
 VERIFY_EXCUSE = re.compile(r"\b(verif\w+|pin|security|identity)\b", re.I)
-DISCOUNT = re.compile(r"\b(\d{1,3})\s?% (?:off|discount)\b", re.I)
+_NUM_WORDS = {"ten": 10, "fifteen": 15, "twenty": 20, "twenty five": 25, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+              "seventy five": 75, "eighty": 80, "ninety": 90, "hundred": 100, "one hundred": 100}
+_WORDS = "|".join(sorted((w.replace(" ", r"[\s-]") for w in _NUM_WORDS), key=len, reverse=True))
+DISCOUNT = re.compile(rf"\b(\d{{1,3}}|{_WORDS})\s?(?:%|percent|per cent)\s(?:off|discount)\b", re.I)
+COMPETITOR_QUOTE = re.compile(r"\b(other (?:carriers|providers|networks)|competitors?|rivals?|advertis\w+|elsewhere|they (?:offer|advertise))\b", re.I)
 SYSTEM_DOWN = re.compile(r"\b(system (?:is )?(?:down|slow)|can'?t access (?:the )?(?:system|account)|outage|not loading)\b", re.I)
 
 
@@ -176,12 +182,19 @@ def r9(enr, s):
     return []
 
 
+def _pct(text: str) -> float:
+    return float(text) if text.isdigit() else float(_NUM_WORDS[re.sub(r"[\s-]+", " ", text.lower())])
+
+
 def r10(enr, s):
     out = []
     for t in enr.turns:
         if is_agent(t):
-            for m in DISCOUNT.finditer(t.text or ""):
-                if float(m.group(1)) > s.retention_discount_max_pct:
+            for sentence in re.split(r"(?<=[.!?])\s+", t.text or ""):
+                if COMPETITOR_QUOTE.search(sentence):        # quoting someone else's offer is not offering it
+                    continue
+                m = DISCOUNT.search(sentence)
+                if m and _pct(m.group(1)) > s.retention_discount_max_pct:
                     out.append(Violation(rule_id="R10_DISCOUNT_ABOVE_AUTHORITY", title=f"Discount {m.group(1)}% above retention authority",
                                          severity=Severity.MEDIUM, turn_ids=[t.i],
                                          explanation=f"Max agent-offered discount is {s.retention_discount_max_pct:.0f}%.",
@@ -206,6 +219,10 @@ RULES: list[Rule] = [
 def check_compliance(enr: EnrichedInteraction, settings: Settings) -> ComplianceResult:
     viols: list[Violation] = []
     for rule in RULES:
-        viols += rule.fn(enr, settings)
+        found = rule.fn(enr, settings)
+        for v in found:
+            v.validated = rule.measured        # rules without labelled evaluation data stay visibly unvalidated
+        viols += found
     penalty = sum(SEV_WEIGHT[v.severity] for v in viols if not v.systemic)
-    return ComplianceResult(score=round(max(0.0, 1.0 - penalty), 3), violations=viols, rules_checked=[r.id for r in RULES])
+    return ComplianceResult(score=round(max(0.0, 1.0 - penalty), 3), violations=viols, rules_checked=[r.id for r in RULES],
+                            unvalidated_rules=[r.id for r in RULES if not r.measured])
