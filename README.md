@@ -29,6 +29,30 @@ mv Makefile.v2 Makefile                                  # v2 targets used throu
 mkdir -p .github/workflows && cp ci/github-actions-ci.yml .github/workflows/ci.yml
 ```
 
+## Rebuilt components (2026-12-01)
+`convoiq/data/`, `convoiq/models/` and `data/` were missing from the first published snapshot (an ignore rule excluded them).
+They were **rewritten from the way the rest of the code calls them** and the data was rebuilt from the public sources, so they are
+not the original implementation. The synthetic generator, injection / root-cause / resolution model code and the evaluation
+numbers differ from the original delivery. The current measurements are in [reports/EVAL_REPORT.md](reports/EVAL_REPORT.md):
+**76/79 release gates pass**. The three failing gates, with thresholds left unchanged, are:
+
+| Gate | Measured | Required |
+|---|---|---|
+| `agents.synth_action_RETENTION_OFFER_precision` | 0.77 | >= 0.80 |
+| `anomaly.detection_delay_minutes_max` | 35.8 min | <= 30 min |
+| `drift.clean_false_alarm` (injection-attempt rate of the synthetic window) | 1 | 0 |
+
+Training on ASR-style copies fixed the noisy-speech injection gate but lowered leave-one-family-out injection recall
+(see [docs/MODEL_CARDS.md](docs/MODEL_CARDS.md)); the policy engine remains the real defence.
+
+## Training pipeline
+```bash
+make pipeline                          # train -> test -> train-eval -> evaluation gates -> model cards
+make pipeline ARGS=--refresh-data      # first rebuild data/ from the pinned tau2-bench and IBM sources
+```
+The pipeline exits non-zero while any release gate fails. The committed `models/` bundle was trained on all data with the pinned
+library versions in `requirements.txt` (Python 3.12). Model files are pickles: load only bundles you trust.
+
 ## Quickstart (local, no GCP)
 ```bash
 make install                # requires Python >= 3.12
@@ -47,7 +71,7 @@ gcloud builds submit --config cloudbuild.yaml     # test -> build (trains models
 ```
 Details, kill switch, DLQ replay and incident procedures: [docs/RUNBOOK.md](docs/RUNBOOK.md), [infra/terraform/README.md](infra/terraform/README.md).
 
-## Results (held-out tau2 test tasks; models trained on train tasks only) — 79/79 release gates pass
+## Results from the original delivery (superseded: see "Rebuilt components" above)
 | Metric | Value | Caveat |
 |---|---|---|
 | Issue macro-F1 / ECE | 0.997 / 0.004 | simulated customers; real-world will be lower |

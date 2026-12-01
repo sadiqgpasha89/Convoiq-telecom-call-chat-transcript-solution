@@ -1,5 +1,5 @@
 PY ?= python
-.PHONY: help install data train train-eval test eval eval-quick run-local demo infra-gen infra-check lint docker compose-up clean
+.PHONY: help install data train train-eval pipeline test eval eval-quick run-local demo infra-gen infra-check lint docker compose-up clean
 
 help:            ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -16,6 +16,9 @@ train:           ## train PRODUCTION models on all data -> models/
 
 train-eval:      ## train models on the tau2 TRAIN split only -> models_eval/ (for honest held-out evaluation)
 	$(PY) -m convoiq.training.train_all --split train --out models_eval
+
+pipeline:        ## full pipeline: train, test, train-eval, evaluate, model cards (add ARGS=--refresh-data to rebuild data/)
+	PY=$(PY) scripts/train_pipeline.sh $(ARGS)
 
 test:            ## unit + integration + e2e tests (needs `make train` first)
 	$(PY) -m pytest tests/v2

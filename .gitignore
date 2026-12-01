@@ -4,16 +4,16 @@ __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
-# trained artefacts are rebuilt by `make train` / the Docker build; never commit them
-models/
-models_eval/
+# models/ (the production bundle) is committed; evaluation models are rebuilt by `make train-eval`.
+# Keep the leading slash: convoiq/models and convoiq/data are source packages.
+/models_eval/
 # terraform
 infra/terraform/.terraform/
 infra/terraform/*.tfstate*
 infra/terraform/*.auto.tfvars
 infra/terraform/crash.log
-data/
-reports/
+/reports/*
+!/reports/EVAL_REPORT.md
 evals/*.json
 *.egg-info/
 .coverage

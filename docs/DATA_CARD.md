@@ -17,6 +17,10 @@
 * Synthetic evaluation uses different seeds from training but the same templates (optimistic by construction).
 
 ## Rebuilding the corpus
+The committed files were built from tau2-bench commit `4f1d4e1b18d8eb3a66bb02ec5e6a465319300549`: the telecom results of six agent runs
+(claude-3-7-sonnet, gpt-4.1, o4-mini, gpt-4.1 workflow, o4-mini workflow, gpt-4.1-mini base). "Resolved" means tau2 reward 1.0.
+`make pipeline ARGS=--refresh-data` repeats this. Third-party licences are in `data/`.
+
 ```
 git clone https://github.com/sierra-research/tau2-bench ../tau2-bench
 make data TAU2_DIR=../tau2-bench       # writes data/corpus/*.gz (untested against upstream layout changes)

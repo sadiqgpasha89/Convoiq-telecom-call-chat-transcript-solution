@@ -1,0 +1,55 @@
+{
+ "version": "2.0.0",
+ "data_hash": "74daf5ecc19564c7057ea0a692eed05bdd6dc6684544878eb029904fc791ac0a",
+ "cv": "GroupKFold(5) by task/conv",
+ "metrics": {
+  "overall": {
+   "macro_f1": 0.9993933887868423,
+   "micro_f1": 0.9989207523897625,
+   "accuracy": 0.9989207523897625
+  },
+  "tau2": {
+   "macro_f1": 0.9974716421324527,
+   "micro_f1": 0.9974415204678363,
+   "accuracy": 0.9974415204678363,
+   "n": 2736
+  },
+  "synthetic": {
+   "macro_f1": 1.0,
+   "micro_f1": 1.0,
+   "accuracy": 1.0,
+   "n": 3750
+  },
+  "temperature": 0.5,
+  "confusion_pairs_top": [
+   [
+    "MMS->MOBILE_DATA",
+    3
+   ],
+   [
+    "MMS->NO_SERVICE",
+    3
+   ],
+   [
+    "NO_SERVICE->MMS",
+    1
+   ]
+  ]
+ },
+ "classes": [
+  "ACCOUNT_INQUIRY",
+  "BILLING_DISPUTE",
+  "CHURN_PORT_OUT",
+  "FRAUD_SOCIAL_ENG",
+  "MMS",
+  "MOBILE_DATA",
+  "NO_SERVICE",
+  "OTHER",
+  "PAYMENT_SUSPENSION",
+  "PLAN_CHANGE",
+  "SIM_ESIM"
+ ],
+ "limitations": "synthetic classes are template-derived; re-validate on live traffic",
+ "sha256": "cdac6fd66356b344ab48c846a4565d7a79e3810dc45eb1c9d5ef02b515b5a80f",
+ "trained_at": "2026-12-01T16:51:04Z"
+}
