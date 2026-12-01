@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from convoiq.contracts import Speaker, Turn
+from convoiq.tokens import token_pattern
 
 LOOKUP_TOOLS = {"get_customer_by_phone", "get_customer_by_id", "get_customer_by_name", "lookup_customer", "verify_customer"}
 MUTATING_TOOLS = {"refuel_data", "send_payment_request", "resume_line", "enable_roaming", "disable_roaming", "suspend_line",
@@ -13,7 +14,7 @@ TRANSFER_TOOLS = {"transfer_to_human_agents", "transfer_to_agent", "escalate"}
 VERIFY_ASK = re.compile(r"\b(pin|passcode|date of birth|dob|birth ?date|security (?:question|code|word)|verify|verification|"
                         r"last (?:four|4)|confirm (?:your|the) (?:identity|name|address|pin))\b", re.I)
 VERIFIED_SAYS = re.compile(r"\b(you'?re verified|identity (?:is )?confirmed|thanks? for verifying|verified you|i'?ve verified)\b", re.I)
-SECRET_TOKEN = re.compile(r"<PII_(PIN|DOB|SSN|ACCOUNT)_[0-9A-F]+>")
+SECRET_TOKEN = re.compile(token_pattern("PIN|DOB|SSN|ACCOUNT"))
 ACCOUNT_ACTION = re.compile(
     r"(pull(?:ing)? up your account|open(?:ing)? your account|\bi (?:can )?see (?:the|your|a|an) (?:charge|bill|account|balance|invoice|plan)\b|"
     r"\bi'?ve (?:applied|credited|updated|changed|activated|sent|resumed|enabled|switched|moved)\b|"

@@ -5,6 +5,7 @@ import re
 
 from convoiq.contracts import Turn
 from convoiq.taxonomy import COMPETITORS, COMPETITORS_AMBIGUOUS
+from convoiq.tokens import token_pattern
 
 PLAN_NAMES = ["basic plan", "premium plan", "unlimited plus", "family share", "iot basic", "unlimited", "prepaid", "postpaid"]
 TECH_TERMS = ["volte", "vowifi", "wifi calling", "wi-fi calling", "apn", "esim", "e-sim", "sim card", "puk", "imsi", "enodeb",
@@ -14,7 +15,7 @@ DEVICES = ["iphone", "pixel", "galaxy", "oneplus", "ipad", "smartphone x", "smar
 MONEY = re.compile(r"\$\s?(\d{1,5}(?:,\d{3})*(?:\.\d{1,2})?)")
 DATA_AMT = re.compile(r"\b(\d+(?:\.\d+)?)\s?(gb|mb|gigabytes?)\b", re.I)
 TOWER = re.compile(r"\b(?:TWR|TOWER|CELL)[-_ ]?[A-Z]{2,4}[-_ ]?\d{2,4}\b", re.I)
-TOKEN = re.compile(r"<PII_([A-Z]+)_[0-9A-F]+>")
+TOKEN = re.compile(token_pattern())
 COMP_RX = re.compile(r"\b(" + "|".join(re.escape(c) for c in sorted(COMPETITORS, key=len, reverse=True)) + r")\b", re.I)
 
 

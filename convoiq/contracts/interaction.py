@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from convoiq.tenancy import DEFAULT_TENANT, TENANT_PATTERN
+from convoiq.tokens import TOKEN_RE
 
 from .enums import Channel, Speaker
 
@@ -36,7 +37,8 @@ class Turn(Contract):
     @field_validator("text")
     @classmethod
     def _cap_len(cls, v: str) -> str:
-        if len(v) > 8000:
+        # a PII token counts as 8 chars, so redaction cannot push a valid turn over the limit; the raw size stays bounded
+        if len(v) > 8000 and (len(v) > 64000 or len(TOKEN_RE.sub("<PII___>", v)) > 8000):
             raise ValueError("turn text exceeds 8000 chars")
         return v
 

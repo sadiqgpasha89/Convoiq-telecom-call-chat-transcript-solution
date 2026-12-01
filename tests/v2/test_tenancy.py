@@ -92,7 +92,7 @@ def test_tokens_pseudonyms_and_vault_entries_are_private_to_a_tenant():
     conv = next(c for c in generate(200, seed=3) if c["labels"]["pii"])
     a, g = (red.redact_interaction(corpus_to_raw(conv, tenant=t)) for t in ("acme", "globex"))
     assert a.customer_pseudo_id != g.customer_pseudo_id
-    ta, tg = ({m for t in r.turns for m in TOKEN_RE.findall(t.text)} for r in (a, g))
+    ta, tg = ({m.group(0) for t in r.turns for m in TOKEN_RE.finditer(t.text)} for r in (a, g))
     assert ta and not ta & tg
     token = sorted(ta)[0]
     assert vault.get(token, "x", "test", "acme") is not None

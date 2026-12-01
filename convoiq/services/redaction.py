@@ -20,6 +20,7 @@ from convoiq.platform.metrics import REGISTRY
 from convoiq.platform.service import add_push_consumer, create_app
 from convoiq.privacy import Redactor, Tokenizer, make_vault
 from convoiq.privacy.redactor import second_pass
+from convoiq.privacy.vault import LegacyTokenError, TokenCollisionError
 from convoiq.services.common import Service, make_event
 from convoiq.tenancy import tkey
 
@@ -39,12 +40,15 @@ class ReidRequest(BaseModel):
 
 
 def redact_safely(redactor: Redactor, raw: RawInteraction) -> tuple[RedactedInteraction | None, str]:
-    red = redactor.redact_interaction(raw)
-    if red.attestation.residual_findings == 0:
-        return red, "clean"
-    red = second_pass(redactor, red)
-    if red.attestation.residual_findings == 0:
-        return red, "second_pass"
+    try:
+        red = redactor.redact_interaction(raw)
+        if red.attestation.residual_findings == 0:
+            return red, "clean"
+        red = second_pass(redactor, red)
+        if red.attestation.residual_findings == 0:
+            return red, "second_pass"
+    except TokenCollisionError:               # the vault already logged the security event; never forward an ambiguous token
+        return None, "token_collision"
     return None, "withheld"
 
 
@@ -53,7 +57,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
     app = create_app("redaction", "PII redaction, tokenisation and subject erasure", s, bus=bus, store=store)
     if redactor is None:
         key = s.pii_hmac_key or "local-dev-hmac-key-0123456789"
-        redactor = Redactor(Tokenizer(key), make_vault(s))
+        redactor = Redactor(Tokenizer(key, key_version=s.pii_key_version), make_vault(s))
     app.state.redactor = redactor
 
     async def publish(red: RedactedInteraction) -> None:
@@ -66,9 +70,10 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
         red, how = redact_safely(redactor, raw)
         _red.inc(outcome=how)
         if red is None:
+            reason = "PII token collision" if how == "token_collision" else "residual PII after second pass"
             await app.state.store.put("redaction_quarantine", tkey(raw.tenant_id, raw.interaction_id),
-                                      {"interaction_id": raw.interaction_id, "tenant_id": raw.tenant_id, "reason": "residual PII after second pass"}, ttl=30 * 86400)
-            raise PermanentError("residual PII after second pass; payload withheld")
+                                      {"interaction_id": raw.interaction_id, "tenant_id": raw.tenant_id, "reason": reason}, ttl=30 * 86400)
+            raise PermanentError(f"{reason}; payload withheld")
         await publish(red)
         return how
 
@@ -105,7 +110,10 @@ def build(settings: Settings | None = None, *, bus=None, store=None, redactor: R
         tenant = require_tenant(p, request)
         if redactor.vault is None:
             raise HTTPException(501, "no vault configured")
-        val = redactor.vault.get(req.token, p.subject, req.purpose, tenant)
+        try:
+            val = redactor.vault.get(req.token, p.subject, req.purpose, tenant)
+        except LegacyTokenError as e:
+            raise HTTPException(409, str(e)) from e
         if val is None:
             raise HTTPException(404, "token not found (erased or unknown)")
         return {"value": val}

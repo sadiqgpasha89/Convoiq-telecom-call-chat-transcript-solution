@@ -56,6 +56,7 @@ class Settings(BaseModel):
     service_api_key: str = ""               # outbound credential for service-to-service calls when auth_mode=apikey
     allowed_service_accounts: str = ""       # OIDC principals: "email[:role|role],..." (bare email = service role)
     pii_hmac_key: str = ""                   # tokenisation key (Secret Manager)
+    pii_key_version: int = 1                  # written into every token; raise it together with a new pii_hmac_key
     vault_key: str = ""                      # Fernet key for the token vault (edge only)
     attestation_key: str = ""                # edge->cloud HMAC for redaction attestation
     require_attestation: bool = False

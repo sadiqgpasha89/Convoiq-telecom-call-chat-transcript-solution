@@ -15,6 +15,7 @@ from convoiq.agents.dialogue import (ACCOUNT_ACTION, TRANSFER_OFFER, TRANSFER_TO
                                       is_agent, verification_index)
 from convoiq.config import Settings
 from convoiq.contracts import ComplianceResult, EnrichedInteraction, Evidence, Severity, Speaker, Violation
+from convoiq.tokens import token_pattern
 
 SEV_WEIGHT = {Severity.LOW: 0.05, Severity.MEDIUM: 0.15, Severity.HIGH: 0.30, Severity.CRITICAL: 0.50}
 
@@ -23,7 +24,7 @@ DISPUTE_RIGHTS = re.compile(r"\b(right to dispute|dispute (?:the|any|a|this)|bil
 CREDIT_AMT = re.compile(r"\b(?:credit|refund|waive|reimburse)\w*\b[^.!?]{0,40}\$\s?(\d{1,5}(?:\.\d{1,2})?)|\$\s?(\d{1,5}(?:\.\d{1,2})?)[^.!?]{0,30}\b(?:credit|refund)\b", re.I)
 APPROVAL = re.compile(r"\b(approval|supervisor|manager|authori[sz]\w+|pending|submitted|request(?:ed)?)\b", re.I)
 RECORDING = re.compile(r"\brecord(?:ed|ing)\b", re.I)
-SENSITIVE_READBACK = re.compile(r"<PII_(CARD|CVV|SSN|PIN)_[0-9A-F]+>")
+SENSITIVE_READBACK = re.compile(token_pattern("CARD|CVV|SSN|PIN"))
 ABUSE = re.compile(r"\b(stupid|idiot|shut up|moron|dumb|not my problem|calm down|you people|whatever)\b", re.I)
 PORT_REFUSAL = re.compile(r"\b(can'?t|cannot|won'?t|refuse|not (?:able|allowed|going))\b[^.!?]{0,40}\b(port(?:ing)?|release your number|pac code|transfer your number)\b", re.I)
 VERIFY_EXCUSE = re.compile(r"\b(verif\w+|pin|security|identity)\b", re.I)
