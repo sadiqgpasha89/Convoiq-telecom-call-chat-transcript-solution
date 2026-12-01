@@ -17,6 +17,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Protocol
 
+from convoiq.privacy import names
+
 DIGIT_WORDS = {"zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
                "six": "6", "seven": "7", "eight": "8", "nine": "9"}
 _DW_ALT = "|".join(sorted(DIGIT_WORDS, key=len, reverse=True))
@@ -303,6 +305,7 @@ sunita sanjay kavita deepak neha pooja rohit rahul vikram yuki hiroshi kenji li 
 olga natasha dmitri sergei fatma leila hassan ibrahim yusuf noor sara alex alexander andrew anthony christopher jason kevin brian
 matthew mark paul steven kenneth george edward ryan jacob nicholas tyler samuel benjamin henry jack amy angela ashley emily
 megan nicole samantha stephanie rachel rebecca laura helen amanda kelly julie""".split())
+COMMON_FIRST_SET = frozenset(COMMON_FIRST)
 NAME_STOP = set("""the a an not your you this that it hello hi thanks thank please sorry calling having trying looking just very
 still also really now here there going getting afraid happy glad ready unable able sure fine okay ok good great bad angry upset
 frustrated tired done back new old customer account holder security team""".split())
@@ -339,17 +342,57 @@ class NameDetector:
             f, l = m.group(1), m.group(2)
             if f.lower() in COMMON_FIRST and f.lower() not in NAME_STOP and l.lower() not in NAME_STOP:
                 spans.append(Span(m.start(), m.end(), "NAME", m.group(0), 0.7, "gazetteer"))
-        low = text.lower()
-        for n in self.known:
-            i = low.find(n.lower())
-            while i != -1:
-                spans.append(Span(i, i + len(n), "NAME", text[i:i + len(n)], 0.95, "known"))
-                i = low.find(n.lower(), i + 1)
+        for n in self.known:                # whole words only: "Ann" must not match inside "channel"
+            for m in re.finditer(rf"(?<![^\W\d_]){re.escape(n)}(?![^\W\d_])", text, re.I):
+                spans.append(Span(m.start(), m.end(), "NAME", m.group(0), 0.95, "known"))
         if cue.name:
             m = re.match(rf"^\W*({_CAP})(?:\s+({_CAP}))?\W*$", text)
             if m:
                 spans.append(Span(m.start(1), m.end(2) if m.group(2) else m.end(1), "NAME", m.group(0).strip(" .,!"), 0.7, "cue"))
+        for rx in names.SCRIPT_CUES:
+            spans += [Span(m.start(1), m.end(1), "NAME", m.group(1), 0.9, "script-cue") for m in rx.finditer(text)]
+        spans += self._statistical(text, spans)
         return spans
+
+    @staticmethod
+    def _statistical(text: str, found: list[Span]) -> list[Span]:
+        """Model-scored words; neighbouring name words (and a preceding initial) merge into one span."""
+        redact, _ = names.thresholds()
+        # an ordinary dictionary word needs real evidence ("Successfully" in a status line); unknown words use the recall threshold
+        hits = [(a, b, p) for a, b, p in names.score_tokens(text, COMMON_FIRST_SET)
+                if p >= (max(redact, 0.5) if names.is_ordinary_word(text[a:b], COMMON_FIRST_SET) else redact)]
+        merged: list[list] = []
+        for a, b, p in hits:
+            if merged and re.fullmatch(r"[ \-]+", text[merged[-1][1]:a]):
+                merged[-1][1], merged[-1][2] = b, min(merged[-1][2], p)
+            else:
+                merged.append([a, b, p])
+        out = []
+        for a, b, p in merged:
+            initial = re.search(r"\b[A-Z]\.\s*$", text[:a])
+            if initial:
+                a = initial.start()
+            trailing = re.match(r"\s+[A-Z]\b\.?", text[b:])
+            if trailing and trailing.group(0).strip(" .") not in ("I", "A"):
+                b += trailing.end()
+            if not any(k.start <= a and b <= k.end for k in found):
+                out.append(Span(a, b, "NAME", text[a:b], round(p, 3), "model"))
+        return out
+
+    def uncertain(self, text: str, spans: list[Span]) -> list[Span]:
+        """Places the detector cannot clear: a likely name below the redaction threshold right after a name cue, a spelled-out
+        name, or words in a script the model cannot read.  The redaction policy decides whether the record may leave."""
+        redact, review = names.thresholds()
+        covered = lambda a, b: any(s.start < b and a < s.end for s in spans)
+        scored = names.score_tokens(text, COMMON_FIRST_SET) if names.STRONG_CUES.search(text) else []      # only cue sites matter
+        out = [Span(a, b, "NAME", text[a:b], round(p, 3), "uncertain") for a, b, p in scored
+               if review <= p < redact and names.after_strong_cue(text, a) and not covered(a, b)]
+        out += [Span(m.start(1), m.end(1), "NAME", m.group(1), 0.5, "spelled") for m in names.SPELLED.finditer(text)
+                if not covered(m.start(1), m.end(1))]
+        foreign = [m for m in names.unsupported_script_words(text) if not covered(m.start(), m.end())]
+        if foreign and not any(s.source == "script-cue" for s in spans):
+            out.append(Span(foreign[0].start(), foreign[-1].end(), "NAME", "", 0.5, "unsupported-script"))
+        return out
 
 
 def default_detectors(known_names: Iterable[str] = ()) -> list[Detector]:

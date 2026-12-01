@@ -32,7 +32,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, bundle: Mod
     enricher = Enricher(bundle, s)
     # cloud-side canary scanner + (optional) signature verification
     tok = Tokenizer(s.attestation_key or s.pii_hmac_key or "local-dev-hmac-key-0123456789")
-    scanner = Redactor(tok)
+    scanner = Redactor(tok, name_review=s.pii_name_review)
     app.state.bundle = bundle
 
     async def ready() -> bool:

@@ -39,7 +39,12 @@ def _mask_existing_tokens(text: str) -> str:
 
 class Redactor:
     def __init__(self, tokenizer: Tokenizer, vault: TokenVault | None = None,
-                 extra_detectors: list[Detector] | None = None, token_types: set[str] | None = None):
+                 extra_detectors: list[Detector] | None = None, token_types: set[str] | None = None, name_review: str = "quarantine"):
+        """``name_review``: "quarantine" reports possible names the detector cannot clear as residual findings (the record is
+        withheld); "allow" forwards them."""
+        if name_review not in ("quarantine", "allow"):
+            raise ValueError("name_review must be 'quarantine' or 'allow'")
+        self.name_review = name_review
         self.tok = tokenizer
         self.vault = vault
         self.extra = extra_detectors or []
@@ -71,8 +76,11 @@ class Redactor:
         """Strict second pass over already-redacted text (tokens masked first)."""
         masked = _mask_existing_tokens(text)
         spans = detect_all(masked, self._detectors(known_names or []), STRICT_CUE)
-        # strict mode ignores the weakest heuristics to keep the alarm meaningful
-        return [s for s in spans if s.source not in ("gazetteer",) and not (s.type == "NAME" and s.score < 0.8)]
+        # strict mode ignores the weakest heuristics to keep the alarm meaningful; the statistical model is already thresholded
+        out = [s for s in spans if s.source != "gazetteer" and not (s.type == "NAME" and s.score < 0.8 and s.source != "model")]
+        if self.name_review == "quarantine":
+            out += NameDetector().uncertain(masked, spans)
+        return out
 
     # ---- structured payloads ----------------------------------------------------------------------
     def _redact_obj(self, obj: Any, known: list[str], counts: dict[str, int], subject: str | None, tenant: str) -> Any:
