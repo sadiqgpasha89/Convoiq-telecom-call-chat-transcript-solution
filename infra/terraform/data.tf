@@ -89,41 +89,23 @@ resource "google_storage_bucket" "artifacts" {
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Secrets. Values are generated once; rotate by adding a new secret VERSION outside Terraform (ignore_changes on secret_data).
-# The Terraform state therefore contains the initial values - keep the state bucket private and encrypted.
+# Secrets. Terraform owns the secret CONTAINERS and who may read them. It never sees a value: nothing here generates, receives or
+# reads key material, so no plan, state, state version or CI log contains it. Values are created by scripts/provision_secrets.py
+# (docs/SECRETS.md): run it after the first `apply -target=google_secret_manager_secret.s` and before the full apply, because the
+# Cloud Run services mount the `latest` version and will not start without one.
 # ---------------------------------------------------------------------------------------------------------------------
-resource "random_password" "pii_hmac" {
-  length  = 64
-  special = false
-}
-resource "random_password" "attestation" {
-  length  = 64
-  special = false
-}
-resource "random_id" "vault" {
-  byte_length = 32
-}
-
 locals {
-  secret_values = {
-    "pii-hmac-key"    = random_password.pii_hmac.result
-    "attestation-key" = random_password.attestation.result
-    "vault-key"       = "${random_id.vault.b64_url}=" # Fernet key = 32 bytes, url-safe base64 WITH padding
-  }
+  # the *-previous containers hold the retired key during a rotation overlap ("-" when there is none, see docs/SECRETS.md)
+  secret_ids = ["pii-hmac-key", "attestation-key", "attestation-key-previous", "vault-key", "vault-key-previous"]
 }
 resource "google_secret_manager_secret" "s" {
-  for_each  = local.secret_values
+  for_each  = toset(local.secret_ids)
   secret_id = "${local.prefix}-${each.key}"
   replication {
     auto {}
   }
+  labels     = { env = var.env, app = "convoiq", kind = "key-material" }
   depends_on = [google_project_service.apis]
-}
-resource "google_secret_manager_secret_version" "v" {
-  for_each    = local.secret_values
-  secret      = google_secret_manager_secret.s[each.key].id
-  secret_data = each.value
-  lifecycle { ignore_changes = [secret_data] }
 }
 
 # every service needs the tokenisation/attestation keys (prod runtime validation); only redaction holds the vault key
@@ -131,7 +113,9 @@ locals {
   secret_access = merge(
     { for s in local.services : "${s}|pii-hmac-key" => { svc = s, secret = "pii-hmac-key" } },
     { for s in local.services : "${s}|attestation-key" => { svc = s, secret = "attestation-key" } },
+    { for s in local.services : "${s}|attestation-key-previous" => { svc = s, secret = "attestation-key-previous" } },
     { "redaction|vault-key" = { svc = "redaction", secret = "vault-key" } },
+    { "redaction|vault-key-previous" = { svc = "redaction", secret = "vault-key-previous" } },
   )
 }
 resource "google_secret_manager_secret_iam_member" "access" {

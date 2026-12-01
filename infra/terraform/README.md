@@ -11,7 +11,7 @@
 | Compute | 7–8 Cloud Run v2 services from **one image** (`SERVICE` env selects the app); internal ingress for all but the gateway; direct VPC egress |
 | Messaging | Pub/Sub topics + OIDC push subscriptions, retry policy, dead-letter topic + pull subscription (generated from `convoiq/platform/topology.py`) |
 | Data | BigQuery dataset + partitioned/clustered tables (generated from `convoiq/platform/schemas.py`), Firestore (native, PITR in prod, TTL policies), GCS artifacts bucket |
-| Security | One least-privilege service account per service, per-topic publish IAM, per-secret access, Secret Manager (generated keys), optional CMEK, optional Cloud Armor + HTTPS LB |
+| Security | One least-privilege service account per service, per-topic publish IAM, per-secret access, Secret Manager (containers + IAM only; values are created by `scripts/provision_secrets.py`, never by Terraform), optional CMEK, optional Cloud Armor + HTTPS LB |
 | Ops | Cloud Scheduler (sweep, drift, reconcile), alert policies (DLQ, lag, 5xx, latency, kill-switch), log-based metrics |
 
 ## First deployment
@@ -35,9 +35,9 @@ shifts 10 % then 100 % of traffic (see `cloudbuild.yaml`). Terraform ignores the
 
 ## Things that are deliberately manual
 * **Connector secrets** (`connector_mode = real`): `echo -n "$TOKEN" | gcloud secrets versions add convoiq-prod-salesforce-token --data-file=-` before the apply.
-* **Rotating generated keys**: add a new version in Secret Manager; rotate `pii-hmac-key` only with a re-tokenisation plan (tokens are deterministic) – see `docs/SECURITY.md`.
+* **Rotating keys**: `scripts/provision_secrets.py rotate ...` with an overlap window – see `docs/SECRETS.md`. Rotate `pii-hmac-key` only with a version bump and a re-tokenisation plan.
 * **DNS** for the load balancer (`lb_ip` output).
-* **State bucket** creation and protection – the state holds the initial secret values.
+* **State bucket** creation and protection (see `docs/SECRETS.md`). The state holds no key material, but still contains resource metadata.
 
 ## Scaling notes
 * The **monitor** service is pinned to exactly one instance because its streaming detector keeps per-tower state in memory. The

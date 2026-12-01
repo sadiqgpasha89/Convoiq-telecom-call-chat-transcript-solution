@@ -47,7 +47,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, clients: di
         "broker": ServiceClient(s.action_broker_url, s, clients.get("broker")),
     }
     app.state.svc = svc
-    tok = Tokenizer(s.attestation_key or s.pii_hmac_key or "local-dev-hmac-key-0123456789")
+    tok = Tokenizer(s.pii_hmac_key or "local-dev-hmac-key-0123456789", attestation_keys=s.attestation_keys)
     scanner = Redactor(tok, name_review=s.pii_name_review)
     st = app.state.store
 

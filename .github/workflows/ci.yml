@@ -67,6 +67,8 @@ jobs:
       - run: terraform -chdir=infra/terraform fmt -check -diff -recursive
       - run: terraform -chdir=infra/terraform init -backend=false
       - run: terraform -chdir=infra/terraform validate
+      - name: No key material in the Terraform configuration
+        run: python3 scripts/scan_secrets.py $(git ls-files 'infra/terraform/*.tf' 'infra/terraform/envs/*' 'infra/terraform/generated/*')
 
   docker:
     runs-on: ubuntu-latest

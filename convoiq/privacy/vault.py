@@ -13,7 +13,7 @@ import threading
 import time
 from typing import Protocol
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, MultiFernet
 
 from convoiq.logging import get_logger
 from convoiq.platform.metrics import REGISTRY
@@ -75,9 +75,15 @@ class TokenVault(Protocol):
     def count_subject(self, subject: str, tenant: str = DEFAULT_TENANT) -> int: ...
 
 
+def _fernet(key):
+    """One Fernet key, or a list with the current key first: new values use the first, any listed key decrypts (rotation)."""
+    keys = [key] if isinstance(key, str | bytes) else list(key)
+    return MultiFernet([Fernet(k) for k in keys]) if len(keys) > 1 else Fernet(keys[0])
+
+
 class SqliteVault:
-    def __init__(self, key: str | bytes | None = None, path: str = ":memory:"):
-        self._f = Fernet(key or Fernet.generate_key())
+    def __init__(self, key: str | bytes | list | tuple | None = None, path: str = ":memory:"):
+        self._f = _fernet(key or Fernet.generate_key())
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._lock = threading.Lock()
         with self._lock:
@@ -156,12 +162,12 @@ class FirestoreVault:
 
     timeout = 5.0                       # deadline of each Firestore call, seconds
 
-    def __init__(self, project: str, key: str | bytes, prefix: str = "convoiq", timeout: float = 5.0):
+    def __init__(self, project: str, key: str | bytes | list | tuple, prefix: str = "convoiq", timeout: float = 5.0):
         from google.cloud import firestore  # lazy
         self.timeout = timeout
         self._fs = firestore
         self._db = firestore.Client(project=project)
-        self._f = Fernet(key)
+        self._f = _fernet(key)
         self._v, self._a = f"{prefix}_vault", f"{prefix}_vault_audit"
 
     @_measured("put")
@@ -232,5 +238,5 @@ class FirestoreVault:
 def make_vault(settings) -> TokenVault:
     """sqlite for local/tests, Firestore on GCP.  The Fernet key must be supplied in non-local environments."""
     if settings.store_backend == "firestore":
-        return FirestoreVault(settings.gcp_project, settings.vault_key, timeout=settings.vault_rpc_timeout_s)
-    return SqliteVault(settings.vault_key or None, settings.sqlite_path.replace(".db", "-vault.db") if settings.sqlite_path != ":memory:" else ":memory:")
+        return FirestoreVault(settings.gcp_project, settings.vault_keys, timeout=settings.vault_rpc_timeout_s)
+    return SqliteVault(settings.vault_keys or None, settings.sqlite_path.replace(".db", "-vault.db") if settings.sqlite_path != ":memory:" else ":memory:")

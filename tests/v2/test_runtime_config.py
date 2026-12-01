@@ -11,7 +11,7 @@ from convoiq.platform.service import create_app
 from .conftest import ROOT
 
 SA = "pubsub@proj.iam.gserviceaccount.com:service:*,alice@corp.com:analyst|approver:acme"
-PROD = dict(env="prod", auth_mode="oidc", oidc_audience="https://svc.run.app", allowed_service_accounts=SA, pii_hmac_key="k" * 32,
+PROD = dict(env="prod", auth_mode="oidc", oidc_audience="https://svc.run.app", allowed_service_accounts=SA, pii_hmac_key="k" * 32, attestation_key="a" * 32,
             bus_backend="pubsub", store_backend="firestore", warehouse_backend="bigquery")
 
 

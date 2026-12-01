@@ -49,8 +49,9 @@ locals {
   }
 
   secret_env = {
-    CONVOIQ_PII_HMAC_KEY    = "pii-hmac-key"
-    CONVOIQ_ATTESTATION_KEY = "attestation-key"
+    CONVOIQ_PII_HMAC_KEY             = "pii-hmac-key"
+    CONVOIQ_ATTESTATION_KEY          = "attestation-key"
+    CONVOIQ_ATTESTATION_KEY_PREVIOUS = "attestation-key-previous"
   }
 }
 
@@ -117,7 +118,7 @@ resource "google_cloud_run_v2_service" "svc" {
         value = each.key == "gateway" ? join(",", compact([local.internal_principals, local.external_principals])) : local.internal_principals
       }
       dynamic "env" {
-        for_each = each.key == "redaction" ? { CONVOIQ_VAULT_KEY = "vault-key" } : {}
+        for_each = each.key == "redaction" ? { CONVOIQ_VAULT_KEY = "vault-key", CONVOIQ_VAULT_KEY_PREVIOUS = "vault-key-previous" } : {}
         content {
           name = env.key
           value_source {
@@ -180,5 +181,5 @@ resource "google_cloud_run_v2_service" "svc" {
     # Cloud Build deploys new revisions with `gcloud run deploy`; Terraform owns shape, CI owns the image tag
     ignore_changes = [template[0].containers[0].image, client, client_version]
   }
-  depends_on = [google_project_service.apis, google_secret_manager_secret_version.v]
+  depends_on = [google_project_service.apis, google_secret_manager_secret.s]
 }
