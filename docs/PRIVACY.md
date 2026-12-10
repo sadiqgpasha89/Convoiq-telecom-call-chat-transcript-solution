@@ -35,5 +35,6 @@ detector window. Pseudonyms change when the tokenisation key rotates, so erase w
 **Legal hold:** `POST /v1/legal-holds` `{"pseudo_id": "...", "active": true, "reason": "..."}` keeps requests `PENDING` and deletes nothing.
 
 **Limits:** BigQuery rejects deletes on rows still in the streaming buffer (up to about 90 minutes), so recent data shows `FAILED`
-until a retry succeeds. An interaction still in flight when the request is made, and published downstream afterwards, can slip past
-the replay guard: re-run the request after the pipeline has drained.
+until a retry succeeds. New pipeline events preserve the original interaction receipt time, so work published after an erasure request
+is still rejected when its interaction predates the request. Legacy queued events without that source timestamp fall back to their
+event time; after draining any such queue, retry the erasure request to remove data they may have recreated.

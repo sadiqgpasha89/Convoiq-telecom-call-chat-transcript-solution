@@ -60,7 +60,8 @@ def plan_actions(enr: EnrichedInteraction, diag: Diagnosis | None, comp: Complia
     def add(type_: ActionType, params: dict[str, Any], rationale: str, evidence: list[str], risk: Severity = Severity.LOW,
             amount: float | None = None) -> None:
         acts.append(ActionRequest.build(iid, type_, {**params, "ctx": pctx}, tenant_id=enr.tenant_id, rationale=rationale,
-                                        evidence=evidence, risk=risk, amount_usd=amount, customer_pseudo_id=pid))
+                                        evidence=evidence, risk=risk, amount_usd=amount, customer_pseudo_id=pid,
+                                        interaction_received_at=enr.received_at))
 
     viol_ids = [v.rule_id for v in (comp.violations if comp else [])]
     note = {"note": summary[:1200], "issue_type": enr.issue.issue_type, "root_cause": diag.primary_tag if diag else None,

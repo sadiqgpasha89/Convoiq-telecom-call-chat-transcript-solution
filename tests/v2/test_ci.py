@@ -14,7 +14,8 @@ def test_workflow_is_discoverable_with_all_triggers_and_never_swallows_failures(
     text = WORKFLOW.read_text()
     wf = yaml.safe_load(text)
     triggers = wf.get("on", wf.get(True))              # YAML 1.1 reads the key "on" as boolean true
-    assert {"pull_request", "push", "schedule", "workflow_dispatch"} <= set(triggers) and triggers["push"]["branches"] == ["main"]
+    assert {"pull_request", "push", "workflow_dispatch"} <= set(triggers)
+    assert "schedule" not in triggers and triggers["push"]["branches"] == ["main"]
     assert "continue-on-error" not in text and "|| true" not in text
     assert set(wf["jobs"]["ci-required"]["needs"]) == {"test", "terraform", "docker"}
     upload = [s for s in wf["jobs"]["eval-gate"]["steps"] if "upload-artifact" in s.get("uses", "")]

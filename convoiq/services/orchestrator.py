@@ -84,7 +84,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, bundle: Mod
             enr = EnrichedInteraction.model_validate(ev.payload)
         except Exception as e:
             raise PermanentError(f"invalid enriched interaction: {type(e).__name__}") from e
-        if await erasure.is_erased(store_, enr.tenant_id, enr.customer_pseudo_id, enr.interaction_id, ev.occurred_at):
+        if await erasure.is_erased(store_, enr.tenant_id, enr.customer_pseudo_id, enr.interaction_id, enr.received_at or ev.occurred_at):
             return
         await run(enr, ev.trace_id)
 

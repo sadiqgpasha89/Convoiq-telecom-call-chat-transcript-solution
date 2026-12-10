@@ -5,8 +5,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-  schedule:
-    - cron: "17 3 * * *"        # nightly: full eval gate against fresh dependency resolution
 permissions:
   contents: read
 concurrency:

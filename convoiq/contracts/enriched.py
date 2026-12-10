@@ -1,6 +1,7 @@
 """Output of the enrichment service (NLP + classical ML)."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import Field
@@ -46,6 +47,7 @@ class EnrichedInteraction(Contract):
     schema_version: str = "1.0"
     interaction_id: str
     tenant_id: str = "default"
+    received_at: datetime | None = None
     channel: Channel
     customer_pseudo_id: str | None = None
     turns: list[Turn]

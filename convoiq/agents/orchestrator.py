@@ -108,7 +108,8 @@ class Orchestrator:
         actions = st.get("plan") or []
 
         a = Analysis(
-            interaction_id=enr.interaction_id, tenant_id=enr.tenant_id, customer_pseudo_id=enr.customer_pseudo_id, mode=mode, tier=enr.tier,
+            interaction_id=enr.interaction_id, tenant_id=enr.tenant_id, customer_pseudo_id=enr.customer_pseudo_id,
+            interaction_received_at=enr.received_at, mode=mode, tier=enr.tier,
             issue_type=enr.issue.issue_type, summary=summ["text"], claims=summ["claims"], diagnosis=diag, compliance=comp, churn=churn, qa=qa,
             proposed_actions=actions, guardrail=GuardrailReport(blocked=mode == AnalysisMode.SAFE_MODE, input_flags=in_flags + enr.injection_flags,
                                                                   reasons=["quarantine"] if in_flags else []),
