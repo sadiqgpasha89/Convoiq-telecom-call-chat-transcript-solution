@@ -105,6 +105,7 @@ class Analysis(Contract):
     interaction_id: str
     tenant_id: str = "default"
     customer_pseudo_id: str | None = None
+    interaction_received_at: datetime | None = None
     mode: AnalysisMode
     tier: Tier
     issue_type: str

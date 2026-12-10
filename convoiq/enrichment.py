@@ -108,7 +108,7 @@ class Enricher:
         _lat.observe(dt)
         return EnrichedInteraction(
             interaction_id=red.interaction_id, tenant_id=red.tenant_id, channel=red.channel, customer_pseudo_id=red.customer_pseudo_id,
-            turns=turns, meta=red.meta, language=lang, issue=issue, root_causes=rcs, sentiment=sentiment, churn=churn, entities=ents,
+            received_at=red.received_at, turns=turns, meta=red.meta, language=lang, issue=issue, root_causes=rcs, sentiment=sentiment, churn=churn, entities=ents,
             resolution_risk=round(rr, 4), injection_score=round(inj_score, 4), injection_flags=inj_flags, fraud_score=round(fraud, 4),
             tier=tier, tier_reason="; ".join(reasons),
             embedding=[round(float(x), 5) for x in self.b.embedder.embed(turns)] if self.b.embedder is not None else [],

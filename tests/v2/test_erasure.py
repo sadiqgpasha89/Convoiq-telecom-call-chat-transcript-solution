@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from convoiq.config import Settings
-from convoiq.contracts.events import TOPIC_ACTIONS_PROPOSED, TOPIC_ANALYZED, TOPIC_ENRICHED, TOPIC_RAW
+from convoiq.contracts.events import TOPIC_ACTIONS_PROPOSED, TOPIC_ACTIONS_RESULT, TOPIC_ANALYZED, TOPIC_ENRICHED, TOPIC_RAW
 from convoiq.data.seed import seed_for_conv
 from convoiq.data.synth import generate
 from convoiq.erasure import REQUIRED_STORES
@@ -136,12 +136,33 @@ def test_replayed_and_late_events_cannot_recreate_erased_data_but_new_contacts_a
     async def main():
         s, mine, _, pid, _ = await setup(bundle)
         ids = [corpus_to_raw(c).interaction_id for c in mine]
-        history = [(t, e) for t, e in s.bus.log if t in (TOPIC_RAW, TOPIC_ENRICHED, TOPIC_ANALYZED, TOPIC_ACTIONS_PROPOSED)]
+        history = [(t, e) for t, e in s.bus.log
+                   if t in (TOPIC_RAW, TOPIC_ENRICHED, TOPIC_ANALYZED, TOPIC_ACTIONS_PROPOSED, TOPIC_ACTIONS_RESULT)]
         await erase(s)
         for topic, ev in history:                       # dead-letter style replay with fresh event ids
             await s.bus.publish(topic, make_event(ev.type, ev.payload, ev.source).model_copy(update={"occurred_at": ev.occurred_at}))
         raw_event = next(e for t, e in history if t == TOPIC_RAW and e.payload["interaction_id"] == ids[0])
         await s.client("redaction").post("/pubsub/raw", json=encode_push(make_event(raw_event.type, raw_event.payload, "replay")))
+        late_payload = next(e.payload.copy() for t, e in history
+                            if t == TOPIC_ENRICHED and e.payload["customer_pseudo_id"] == pid)
+        late_payload["interaction_id"] = "late-inflight"
+        await s.bus.publish(TOPIC_ENRICHED, make_event("interaction.enriched", late_payload, "replay"))
+        assert not any((await footprint(s, pid, ["late-inflight"])).values()), "late delivery must use the source interaction time"
+        late_analysis = next(e.payload.copy() for t, e in history
+                             if t == TOPIC_ANALYZED and e.payload["customer_pseudo_id"] == pid)
+        late_analysis["interaction_id"] = "late-analysis"
+        await s.bus.publish(TOPIC_ANALYZED, make_event("interaction.analyzed", late_analysis, "replay"))
+        assert not any((await footprint(s, pid, ["late-analysis"])).values())
+        late_action = next(e.payload.copy() for t, e in history
+                           if t == TOPIC_ACTIONS_PROPOSED and e.payload["customer_pseudo_id"] == pid)
+        late_action.update(interaction_id="late-action", action_id="late-action-erasure")
+        await s.bus.publish(TOPIC_ACTIONS_PROPOSED, make_event("action.proposed", late_action, "replay"))
+        assert await s.broker.app.state.store.get("actions", "default:late-action-erasure") is None
+        late_result = next(e.payload.copy() for t, e in history
+                           if t == TOPIC_ACTIONS_RESULT and e.payload["customer_pseudo_id"] == pid)
+        late_result["interaction_id"] = "late-result"
+        await s.bus.publish(TOPIC_ACTIONS_RESULT, make_event("action.result", late_result, "replay"))
+        assert not any((await footprint(s, pid, ["late-result"])).values())
         after = await footprint(s, pid, ids)
         assert not any(after.values()), after
         fresh = corpus_to_raw(mine[0]).model_copy(update={"interaction_id": "after-erasure-1"})

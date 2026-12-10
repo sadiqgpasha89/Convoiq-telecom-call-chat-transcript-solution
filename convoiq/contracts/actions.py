@@ -38,6 +38,7 @@ class ActionRequest(Contract):
     risk: Severity = Severity.LOW
     amount_usd: float | None = None
     customer_pseudo_id: str | None = None
+    interaction_received_at: datetime | None = None
     created_by: str = "action_planner"
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -53,6 +54,8 @@ class ActionResult(Contract):
     tenant_id: str = Field(default=DEFAULT_TENANT, pattern=TENANT_PATTERN)
     type: ActionType
     status: ActionStatus
+    customer_pseudo_id: str | None = None
+    interaction_received_at: datetime | None = None
     target_system: str | None = None
     external_ref: str | None = None
     message: str = ""

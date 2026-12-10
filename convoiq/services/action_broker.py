@@ -160,6 +160,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
     def result_of(a: ActionRequest, status: ActionStatus, msg: str = "", decisions: list[str] | None = None, ref: str | None = None,
                   approver: str | None = None, attempts: int = 0, target: str | None = None) -> ActionResult:
         return ActionResult(action_id=a.action_id, interaction_id=a.interaction_id, tenant_id=a.tenant_id, type=a.type, status=status,
+                            customer_pseudo_id=a.customer_pseudo_id, interaction_received_at=a.interaction_received_at,
                             target_system=target, external_ref=ref, message=msg[:500], policy_decisions=decisions or [], approver=approver,
                             attempts=attempts, executed_at=_now() if status == ActionStatus.EXECUTED else None)
 
@@ -303,7 +304,8 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
             a = ActionRequest.model_validate(ev.payload)
         except Exception as e:
             raise PermanentError(f"invalid action: {type(e).__name__}") from e
-        if await erasure.is_erased(st, a.tenant_id, a.customer_pseudo_id, a.interaction_id, ev.occurred_at):
+        if await erasure.is_erased(st, a.tenant_id, a.customer_pseudo_id, a.interaction_id,
+                                   a.interaction_received_at or ev.occurred_at):
             return
         await handle(a)
 

@@ -88,7 +88,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
             e = EnrichedInteraction.model_validate(ev.payload)
         except Exception as ex:
             raise PermanentError(f"invalid enriched: {type(ex).__name__}") from ex
-        if await erasure.is_erased(st, e.tenant_id, e.customer_pseudo_id, e.interaction_id, ev.occurred_at):
+        if await erasure.is_erased(st, e.tenant_id, e.customer_pseudo_id, e.interaction_id, e.received_at or ev.occurred_at):
             return
         await wh.insert("interactions_fact", [interaction_row(e)])
         await st.put("agent_ids", tkey(e.tenant_id, e.interaction_id), {"agent_id": e.meta.agent_id}, ttl=86400)
@@ -99,7 +99,7 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
             a = Analysis.model_validate(ev.payload)
         except Exception as ex:
             raise PermanentError(f"invalid analysis: {type(ex).__name__}") from ex
-        if await erasure.is_erased(st, a.tenant_id, a.customer_pseudo_id, a.interaction_id, ev.occurred_at):
+        if await erasure.is_erased(st, a.tenant_id, a.customer_pseudo_id, a.interaction_id, a.interaction_received_at or ev.occurred_at):
             return
         meta = await st.get("agent_ids", tkey(a.tenant_id, a.interaction_id)) or {}
         for table, rows in insight_rows(a, meta.get("agent_id")).items():
@@ -109,7 +109,8 @@ def build(settings: Settings | None = None, *, bus=None, store=None, warehouse: 
 
     async def on_result(ev: EventEnvelope) -> None:
         p = ev.payload
-        if await erasure.is_erased(st, p["tenant_id"], None, p.get("interaction_id"), ev.occurred_at):
+        if await erasure.is_erased(st, p["tenant_id"], p.get("customer_pseudo_id"), p.get("interaction_id"),
+                                   p.get("interaction_received_at") or ev.occurred_at):
             return
         key = tkey(p["tenant_id"], p.get("interaction_id", ""))
         stt = await st.get("status", key) or {"stage": "analyzed"}
